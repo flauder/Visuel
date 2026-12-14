@@ -1,6 +1,6 @@
 /* Service worker Studio Exécutif : l'application s'ouvre et fonctionne sans réseau.
    Les appels aux API (Gemini, OpenAI, Openverse, Pollinations) restent en ligne. */
-const VERSION = "studio-executif-v2.3-mobile";
+const VERSION = "studio-executif-v2.4-one";
 const APP_SHELL = [
       "./",
       "assets/app.css",
