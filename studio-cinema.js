@@ -131,25 +131,40 @@ function expressSplit(text){
  if(parts.length>144)throw Error('Plus de 144 blocs : divisez le brief en plusieurs projets.');
  return{title,copy:parts};
 }
-function expressPlans(f,choice){
- const styleSet=choice==='auto'?[0,3,1]:[Number(choice),Number(choice),Number(choice)];
- const one=f.copy.length<=3;
- return styleSet.map((index,i)=>{const s=styles[index],firstLayout=[0,3,2][i],detailLayouts=[3,4,6,5];const cfg={...f,style:s};let pages;
+function expressPlans(f,choice,round=0){
+ const suggested=Number.isInteger(f.suggestedStyle)?f.suggestedStyle:0;
+ const base=[suggested,...[3,1,0,4,5,6,7,2].filter(i=>i!==suggested)];
+ const offset=round===0?0:(round*2)%base.length;
+ const styleSet=choice==='auto'?[0,1,2].map(i=>base[(i+offset)%base.length]):[Number(choice),Number(choice),Number(choice)];
+ const one=f.copy.length<=3&&(!f.forceSeries||!f.copy.length);
+ return styleSet.map((index,i)=>{const s=styles[index],firstLayout=([0,3,2][i]+round*2)%8,detailLayouts=[3,4,6,5];const cfg={...f,style:s};let pages;
  if(one)pages=[buildCinema({...cfg,layout:firstLayout})];
  else{pages=[buildCinema({...cfg,layout:firstLayout,copy:[]})];for(let k=0;k<f.copy.length;k+=3){pages.push(buildCinema({...cfg,layout:detailLayouts[(k/3+i)%detailLayouts.length],copy:f.copy.slice(k,k+3),kicker:'PARTIE '+String(k/3+1).padStart(2,'0')}))}}
  return{label:choice==='auto'?s.name.replace(/^\d+\s*\/\s*/,''):layouts[firstLayout],pages};
  })
 }
-function expressInput(){const info=expressSplit(get('brief').value);if(!info)throw Error('Écrivez ou dictez votre idée.');const [w,h]=get('format').value.split(',').map(Number);return{...info,w,h,kicker:''}}
+function expressInfer(raw){
+ const s=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const format=/\b(story|reel|tiktok|9\s*:\s*16)\b/.test(s)?'1080,1920':/\b(carrousel|carousel|linkedin|instagram|affiche|poster|4\s*:\s*5)\b/.test(s)?'1080,1350':/\b(a4|fiche|imprimer)\b/.test(s)?'794,1123':/\b(carre|1\s*:\s*1)\b/.test(s)?'1080,1080':/\b(21\s*:\s*9|2[.,]35\s*:\s*1)\b/.test(s)?'1920,816':'1600,900';
+ const suggestedStyle=/\b(bleu nuit|technolog|futur|scientifique|digital|numerique|ia)\w*/.test(s)?1:/\b(ivoire|magazine|editorial|minimaliste|sobre)\b/.test(s)?3:/\b(rouge|dramatique|noir)\b/.test(s)?4:/\b(chaud|desert|terre|sable)\b/.test(s)?5:/\b(neon|violet)\b/.test(s)?6:/\b(data|statistique|chiffre|rapport)\w*/.test(s)?7:0;
+ const forceSeries=/\b(carrousel|carousel|diaporama|slides|presentation multipage)\b/.test(s);
+ return{format,suggestedStyle,forceSeries};
+}
+function expressInput(){const raw=get('brief').value;const info=expressSplit(raw);if(!info)throw Error('Écrivez ou dictez votre idée.');const inferred=expressInfer(raw);const chosen=get('format').value;const [w,h]=(chosen==='auto'?inferred.format:chosen).split(',').map(Number);return{...info,...inferred,w,h,kicker:''}}
+let remixRound=0;
+function simpleScreen(results){get('simple-compose').hidden=results;get('simple-results').hidden=!results;get('library').scrollTop=0;}
 let expressBusy=false;
 async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status'),main=document.querySelector('main'),header=document.querySelector('header');main.inert=true;header.inert=true;try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');document.dispatchEvent(new CustomEvent('studio:creation-ready'))}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false;main.inert=false;header.inert=false}}
-async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value);for(const plan of plans){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s,el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · ouvrir comme nouveau projet'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');status('Propositions prêtes')}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
+async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value,remixRound);for(const [i,plan] of plans.entries()){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s);if(i===0)item.append(el('div',{class:'simple-recommended'},'Suggestion'));item.append(el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · toucher pour modifier'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');simpleScreen(true);status('Propositions prêtes')}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
 styles.forEach((s,i)=>get('express-style').append(el('option',{value:i},s.name.replace(/^\d+\s*\/\s*/,''))));
-get('concepts').onclick=expressGenerate;
-for(const id of ['brief','format','express-style'])get(id).addEventListener('input',()=>{get('concept-list').replaceChildren();get('express-status').textContent='';get('express-image-prompt').hidden=true;get('express-copy').hidden=true});
-get('express-example').onclick=()=>{if(get('brief').value.trim()&&!confirm('Remplacer le brief actuel par un exemple ?'))return;get('brief').value='Les agents IA changent la donne\nComprendre un objectif\nAgir dans les outils du quotidien\nGarder la validation humaine';get('brief').dispatchEvent(new Event('input',{bubbles:true}));get('express-status').textContent='Exemple prêt. Choisissez un format puis créez.'};
+get('concepts').onclick=()=>{remixRound=0;expressGenerate()};
+get('simple-back').onclick=()=>{simpleScreen(false);get('brief').focus()};
+get('simple-remix').onclick=()=>{remixRound=(remixRound+1)%4;expressGenerate()};
+get('simple-tools').onclick=()=>{const w=document.querySelector('.workspace'),b=get('simple-tools'),open=w.dataset.simpleTools!=='open';w.dataset.simpleTools=open?'open':'closed';b.setAttribute('aria-expanded',String(open));requestAnimationFrame(fit)};
+for(const id of ['brief','format','express-style'])get(id).addEventListener('input',()=>{get('concept-list').replaceChildren();get('express-status').textContent='';get('express-image-prompt').hidden=true;get('express-copy').hidden=true;simpleScreen(false)});
+get('express-example').onclick=()=>{if(get('brief').value.trim()&&!confirm('Remplacer le brief actuel par un exemple ?'))return;get('brief').value='Les agents IA changent la donne\nComprendre un objectif\nAgir dans les outils du quotidien\nGarder la validation humaine';get('brief').dispatchEvent(new Event('input',{bubbles:true}));get('express-status').textContent='Exemple prêt. Touchez Créer mon visuel.'};
 get('express-clear').onclick=()=>{if(get('brief').value.trim()&&!confirm('Effacer le brief ?'))return;get('brief').value='';get('concept-list').replaceChildren();get('express-status').textContent='';get('brief').focus()};
-get('express-prompt').onclick=()=>{try{const f=expressInput(),choice=get('express-style').value,s=styles[choice==='auto'?0:Number(choice)];const prompt='Crée une illustration éditoriale cinématographique, sans texte ni logo. Sujet : '+f.title+'. Contexte : '+f.copy.join(' ; ')+'. Format : '+f.w+':'+f.h+'. Direction artistique : '+s.name+'. Palette : '+[s.bg,s.ink,s.accent,s.soft].join(', ')+'. Composition lisible, point focal fort, lumière travaillée, réserver une zone calme pour un titre ajouté ensuite.';get('express-image-prompt').value=prompt;get('express-image-prompt').hidden=false;get('express-copy').hidden=false}catch(e){get('express-status').textContent=e.message}};
+get('express-prompt').onclick=()=>{try{const f=expressInput(),choice=get('express-style').value,s=styles[choice==='auto'?f.suggestedStyle:Number(choice)];const prompt='Crée une illustration éditoriale cinématographique, sans texte ni logo. Sujet : '+f.title+'. Contexte : '+f.copy.join(' ; ')+'. Format : '+f.w+':'+f.h+'. Direction artistique : '+s.name+'. Palette : '+[s.bg,s.ink,s.accent,s.soft].join(', ')+'. Composition lisible, point focal fort, lumière travaillée, réserver une zone calme pour un titre ajouté ensuite.';get('express-image-prompt').value=prompt;get('express-image-prompt').hidden=false;get('express-copy').hidden=false}catch(e){get('express-status').textContent=e.message}};
 get('express-copy').onclick=async()=>{const t=get('express-image-prompt');try{await navigator.clipboard.writeText(t.value);get('express-status').textContent='Prompt copié. Collez-le dans votre outil IA habituel.'}catch{t.focus();t.select();get('express-status').textContent='Copiez le texte sélectionné manuellement.'}};
 get('express-import').onclick=()=>{document.querySelector('[data-tab=elements]').click();get('image').click()};
 get('express-png').onclick=async()=>{const b=get('express-png');b.disabled=true;try{await exportFile('png');status('PNG exporté')}catch(e){status(e.message)}finally{b.disabled=false}};
