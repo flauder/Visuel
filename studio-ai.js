@@ -2,7 +2,7 @@
 /* Explicit, opt-in calls to a same-origin Gemini server. No client-side secrets. */
 (()=>{
 const get=id=>document.getElementById(id),output=get('cinema-ai-result');
-const controls=['cinema-ai-brief','cinema-ai-image','cinema-ai-critique'].map(get);
+const controls=['cinema-ai-brief','cinema-ai-image','cinema-ai-critique','cinema-ai-retouch'].map(get);
 let busy=false;
 function message(s){output.textContent=s}
 async function request(route,data){const res=await fetch('./api/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(150000)});if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Serveur Gemini non configuré. Lancez node studio-server.mjs.');const j=await res.json();if(!res.ok)throw Error(j.error||'HTTP '+res.status);return j}
@@ -10,4 +10,30 @@ async function run(label,fn){if(busy)return;if(!confirm(label+' ? Les données i
 get('cinema-ai-brief').onclick=()=>{const brief=get('brief').value.trim()||[get('cinema-title').value,get('cinema-copy').value].filter(Boolean).join('\n');if(!brief){message('Dictez ou saisissez un brief dans Créer.');return}run('Transmettre le brief',async()=>{const result=await request('brief',{brief});if(typeof result.title!=='string'||!Array.isArray(result.copy))throw Error('Réponse non exploitable');get('cinema-title').value=result.title.slice(0,160);get('cinema-kicker').value=String(result.kicker||'').slice(0,70);get('cinema-copy').value=result.copy.filter(s=>typeof s==='string').slice(0,48).join('\n');get('cinema-style').value=String(clamp(Number(result.style)||0,0,7));get('cinema-style').dispatchEvent(new Event('change'));get('cinema-layout').value=String(clamp(Number(result.layout)||0,0,7));get('cinema-image-prompt').value=String(result.imagePrompt||'').slice(0,3000);message('Direction proposée : '+String(result.rationale||'Relisez le contenu, puis générez les compositions.'));})};
 get('cinema-ai-image').onclick=()=>{const prompt=get('cinema-image-prompt').value.trim();if(!prompt){message('Décrivez la scène à créer.');return}run('Générer une illustration',async()=>{const p=current(),pageId=p.id,projectId=doc.id;const result=await request('image',{prompt,ratio:p.w/p.h});if(!safeImage(result.image))throw Error('Illustration invalide ou trop volumineuse');const root=get('cinema-ai-image-preview'),img=el('img',{src:result.image,alt:'Illustration générée'});img.style.cssText='width:100%;height:auto;border-radius:6px;display:block;margin:10px 0';const add=button('Insérer en illustration',()=>{if(doc.id!==projectId||current().id!==pageId){message('Revenez à la page d’origine pour insérer cette illustration.');return}if(current().objects.length>=200){message('Limite de 200 calques');return}mutate(()=>{const p=current(),o=shape('image',p.w*.55,p.h*.17,p.w*.38,p.h*.64,'#000000');o.assetId=storeImage(result.image);o.fit='cover';p.objects.push(o);selected=o.id});message('Illustration insérée, éditable et déplaçable.');});const background=button('Insérer en arrière-plan',()=>{if(doc.id!==projectId||current().id!==pageId){message('Revenez à la page d’origine.');return}const p=current();if(p.objects.length>=200){message('Limite de 200 calques');return}mutate(()=>{const o=shape('image',0,0,p.w,p.h,'#000000');o.assetId=storeImage(result.image);o.fit='cover';const first=p.objects[0];const above=first&&first.type==='rect'&&first.x===0&&first.y===0&&first.w>=p.w&&first.h>=p.h?1:0;p.objects.splice(above,0,o);selected=o.id});message('Arrière-plan inséré. Vérifiez le contraste du texte.');});root.replaceChildren(img,add,background);message('Illustration prête. Choisissez son utilisation.');})};
 get('cinema-ai-critique').onclick=()=>run('Transmettre une capture de la page actuelle',async()=>{const p=current(),pageId=p.id,projectId=doc.id;const image=await new Promise((resolve,reject)=>{renderPng(p,Math.min(1,1280/Math.max(p.w,p.h))).then(blob=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob)},reject)});const result=await request('critique',{image});message((doc.id!==projectId||current().id!==pageId?'Analyse de la page précédemment affichée : ':'')+String(result.critique||'Aucune critique reçue.'));});
+
+function retouchValue(o,key,value,p){
+ if(key==='fill'||key==='fill2'){if(o.type==='image'||typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error('Couleur non valide');return value}
+ if(key==='text'){if(o.type!=='text'||typeof value!=='string'||value.length>10000)throw Error('Texte invalide');return value}
+ if(key==='align'){if(o.type!=='text'||!['left','center','right'].includes(value))throw Error('Alignement invalide');return value}
+ if(key==='fit'){if(o.type!=='image'||!['cover','contain'].includes(value))throw Error('Cadrage invalide');return value}
+ if(!['x','y','w','h','size','opacity','rotation'].includes(key)||typeof value!=='number'||!Number.isFinite(value))throw Error('Propriété non autorisée : '+key);
+ if(key==='size'){if(o.type!=='text'||value<8||value>500)throw Error('Taille de texte invalide');return value}
+ if(key==='opacity'&&(value<0||value>1))throw Error('Opacité invalide');
+ if(key==='rotation'&&Math.abs(value)>360)throw Error('Rotation invalide');
+ if((key==='w'||key==='h')&&(value<1||value>Math.max(p.w,p.h)*2))throw Error('Dimension invalide');
+ if((key==='x'||key==='y')&&Math.abs(value)>Math.max(p.w,p.h)*2)throw Error('Position invalide');
+ return value
+}
+function validateRetouch(result,p){
+ if(!Array.isArray(result.changes)||result.changes.length>60)throw Error('Liste de modifications invalide');const out=[];
+ for(const a of result.changes){if(!a||typeof a.id!=='string'||typeof a.property!=='string')throw Error('Modification invalide');if(a.id==='PAGE'&&a.property==='bg'){if(typeof a.value!=='string'||!/^#[0-9a-f]{6}$/i.test(a.value))throw Error('Fond non valide');out.push(a);continue}const o=p.objects.find(o=>o.id===a.id);if(!o||o.locked||o.hidden)throw Error('Calque inconnu ou protégé');out.push({id:o.id,property:a.property,value:retouchValue(o,a.property,a.value,p)})}
+ return out
+}
+get('cinema-ai-retouch').onclick=()=>{const instruction=get('cinema-retouch').value.trim();if(!instruction){message('Décrivez la retouche souhaitée.');return}const p=current(),snapshot=JSON.stringify(p),projectId=doc.id;
+ const description={w:p.w,h:p.h,bg:p.bg,objects:p.objects.filter(o=>!o.locked&&!o.hidden).map(({id,type,x,y,w,h,fill,fill2,text,size,align,fit,opacity,rotation})=>({id,type,x,y,w,h,fill,fill2,text,size,align,fit,opacity,rotation}))};
+ run('Transmettre les propriétés graphiques de la page, sans les images',async()=>{const result=await request('retouch',{instruction,page:description});const changes=validateRetouch(result,p),root=get('cinema-retouch-preview');root.replaceChildren();if(!changes.length){message('Aucune retouche proposée.');return}
+ root.append(el('p',{class:'muted'},String(result.rationale||'Proposition de modifications')));const list=el('ul',{class:'retouch-list'});changes.forEach(c=>{const target=c.id==='PAGE'?'Page':p.objects.find(x=>x.id===c.id);const name=c.id==='PAGE'?'Fond':target.type==='text'?target.text.slice(0,30):target.type;list.append(el('li',{},name+' / '+c.property+' : '+String(c.value).slice(0,100)))});root.append(list);
+ root.append(button('Appliquer les '+changes.length+' retouches',()=>{if(doc.id!==projectId||JSON.stringify(current())!==snapshot){message('La page a changé. Demandez une nouvelle proposition.');return}mutate(()=>{const active=current();for(const c of changes){if(c.id==='PAGE')active.bg=c.value;else active.objects.find(x=>x.id===c.id)[c.property]=c.value}});root.replaceChildren();message('Retouches appliquées. Annulation disponible.')},'primary wide'),button('Refuser',()=>{root.replaceChildren();message('Proposition refusée. Aucun changement.');},'wide'));message('Relisez les modifications avant validation.')})
+};
+
 })();
