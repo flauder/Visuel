@@ -70,3 +70,32 @@
  .cinema-player-controls button{min-height:44px;width:auto}
 }
 @media print{.mobile-only,#mobile-nav{display:none!important}}
+
+/* Studio One: one prompt, one action, then a visual gallery. */
+.simple-intro{font-size:14px;line-height:1.55;color:var(--muted);max-width:34ch;margin:8px 0 24px}
+.simple-options{border-top:0;margin:12px 0;padding:0}
+.simple-options summary{font-size:12px;color:var(--muted)}
+.simple-create{display:flex;align-items:center;justify-content:space-between;text-align:left}
+.simple-example{display:block;width:100%;border:0;background:transparent;color:var(--muted);font-size:12px;text-align:center}
+.simple-result-heading>button{background:transparent;border:0;padding:6px 0;color:var(--gold)}
+.simple-result-heading h2{margin-bottom:20px!important}
+.express-results .concept .simple-recommended{color:var(--gold);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;padding:10px 10px 0}
+@media screen and (max-width:760px){
+ [data-panel=create] #simple-compose .eyebrow{margin-top:24px}
+ [data-panel=create] #simple-compose h2{font-size:clamp(38px,11vw,56px);letter-spacing:-2.7px;font-weight:700}
+ #simple-compose .brief-heading{margin-top:18px}
+ #simple-compose #brief{min-height:144px;background:#222622;border:1px solid #444b41;padding:14px;border-radius:16px;box-shadow:0 12px 30px #0002}
+ #simple-compose .simple-create{min-height:58px;font-size:17px;border-radius:14px}
+ #simple-compose .simple-create span{font-size:21px}
+ #simple-compose .simple-example{min-height:44px}
+ #simple-compose #voice-status{font-size:11px}
+ #simple-results .express-results{display:flex;flex-direction:column;gap:14px}
+ #simple-results .express-results .concept{width:100%;border-radius:14px}
+ #simple-results .express-results .concept svg{max-height:340px}
+ #simple-results .concept strong{font-size:16px;padding:13px 12px 6px}
+ #simple-results .concept small{font-size:12px;padding:0 12px 14px}
+ .workspace>.toolbar{display:none}
+ .workspace[data-simple-tools=open]>.toolbar{display:flex}
+ .mobile-canvas-hint #mobile-selection{flex:1}
+ .mobile-canvas-hint #simple-tools,.mobile-canvas-hint #mobile-fit{padding:7px;min-width:44px}
+}
