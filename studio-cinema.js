@@ -118,6 +118,41 @@ async function pptExport(){await load('vendor/pptxgen.bundle.js',()=>typeof wind
  await ppt.writeFile({fileName:filename()+'.pptx'})
 }
 async function proExport(kind){if(!['pptx','carousel'].includes(kind))return;const b=get('cinema-pro-export');b.disabled=true;status('Export en cours…');try{if(kind==='pptx')await pptExport();else await pdfExport();status('Export terminé')}catch(e){status('Export : '+e.message)}finally{b.disabled=false}}
+
+/* Express — local composition, no network requests and no silent content truncation. */
+function expressSplit(text){
+ const raw=String(text||'').trim();if(!raw)return null;if(raw.length>16000)throw Error('Brief trop long : 16 000 caractères maximum.');
+ const source=raw.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+ // Natural dictation often arrives as one paragraph. Preserve words and punctuation.
+ if(source.length===1){const sentences=source[0].match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g);if(sentences&&sentences.join('').replace(/\s/g,'')===source[0].replace(/\s/g,'')&&sentences.length>1)source.splice(0,1,...sentences.map(s=>s.trim()))}
+ let title=source.shift(),copy=source;
+ if(title.length>100){const words=title.split(/\s+/);let short=words.slice(0,9).join(' ');if(short.length>90)short=short.slice(0,87)+'…';copy.unshift(title);title=short}
+ const parts=[];for(const paragraph of copy){let chunk='';for(const word of paragraph.split(/\s+/)){if(word.length>200)throw Error('Un mot dépasse 200 caractères : raccourcissez-le.');if(chunk&&chunk.length+word.length+1>170){parts.push(chunk);chunk=word}else chunk=chunk?chunk+' '+word:word}if(chunk)parts.push(chunk)}
+ if(parts.length>144)throw Error('Plus de 144 blocs : divisez le brief en plusieurs projets.');
+ return{title,copy:parts};
+}
+function expressPlans(f,choice){
+ const styleSet=choice==='auto'?[0,3,1]:[Number(choice),Number(choice),Number(choice)];
+ const one=f.copy.length<=3;
+ return styleSet.map((index,i)=>{const s=styles[index],firstLayout=[0,3,2][i],detailLayouts=[3,4,6,5];const cfg={...f,style:s};let pages;
+ if(one)pages=[buildCinema({...cfg,layout:firstLayout})];
+ else{pages=[buildCinema({...cfg,layout:firstLayout,copy:[]})];for(let k=0;k<f.copy.length;k+=3){pages.push(buildCinema({...cfg,layout:detailLayouts[(k/3+i)%detailLayouts.length],copy:f.copy.slice(k,k+3),kicker:'PARTIE '+String(k/3+1).padStart(2,'0')}))}}
+ return{label:choice==='auto'?s.name.replace(/^\d+\s*\/\s*/,''):layouts[firstLayout],pages};
+ })
+}
+function expressInput(){const info=expressSplit(get('brief').value);if(!info)throw Error('Écrivez ou dictez votre idée.');const [w,h]=get('format').value.split(',').map(Number);return{...info,w,h,kicker:''}}
+let expressBusy=false;
+async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status');try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');if(window.matchMedia('(max-width:760px)').matches)get('stage').scrollIntoView({behavior:'smooth',block:'center'})}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false}}
+async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value);for(const plan of plans){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s,el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · ouvrir comme nouveau projet'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');status('Propositions prêtes')}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
+styles.forEach((s,i)=>get('express-style').append(el('option',{value:i},s.name.replace(/^\d+\s*\/\s*/,''))));
+get('concepts').onclick=expressGenerate;
+get('express-example').onclick=()=>{if(get('brief').value.trim()&&!confirm('Remplacer le brief actuel par un exemple ?'))return;get('brief').value='Les agents IA changent la donne\nComprendre un objectif\nAgir dans les outils du quotidien\nGarder la validation humaine';get('express-status').textContent='Exemple prêt. Choisissez un format puis créez.'};
+get('express-clear').onclick=()=>{if(get('brief').value.trim()&&!confirm('Effacer le brief ?'))return;get('brief').value='';get('concept-list').replaceChildren();get('express-status').textContent='';get('brief').focus()};
+get('express-prompt').onclick=()=>{try{const f=expressInput(),choice=get('express-style').value,s=styles[choice==='auto'?0:Number(choice)];const prompt='Crée une illustration éditoriale cinématographique, sans texte ni logo. Sujet : '+f.title+'. Contexte : '+f.copy.join(' ; ')+'. Format : '+f.w+':'+f.h+'. Direction artistique : '+s.name+'. Palette : '+[s.bg,s.ink,s.accent,s.soft].join(', ')+'. Composition lisible, point focal fort, lumière travaillée, réserver une zone calme pour un titre ajouté ensuite.';get('express-image-prompt').value=prompt;get('express-image-prompt').hidden=false;get('express-copy').hidden=false}catch(e){get('express-status').textContent=e.message}};
+get('express-copy').onclick=async()=>{const t=get('express-image-prompt');try{await navigator.clipboard.writeText(t.value);get('express-status').textContent='Prompt copié. Collez-le dans votre outil IA habituel.'}catch{t.focus();t.select();get('express-status').textContent='Copiez le texte sélectionné manuellement.'}};
+get('express-import').onclick=()=>{document.querySelector('[data-tab=elements]').click();get('image').click()};
+get('express-png').onclick=async()=>{const b=get('express-png');b.disabled=true;try{await exportFile('png');status('PNG exporté')}catch(e){status(e.message)}finally{b.disabled=false}};
+
 styles.forEach((s,i)=>get('cinema-style').append(el('option',{value:i},s.name)));layouts.forEach((s,i)=>get('cinema-layout').append(el('option',{value:i},s)));
 get('cinema-style').onchange=()=>{showSwatches();assets()};get('cinema-brief').onclick=readBrief;get('cinema-generate').onclick=explore;get('cinema-series').onclick=series;get('cinema-regrade').onclick=()=>regrade(false);get('cinema-regrade-all').onclick=()=>regrade(true);get('cinema-align').onclick=align;get('cinema-present').onclick=present;get('cinema-prev').onclick=()=>step(-1);get('cinema-next').onclick=()=>step(1);get('cinema-close').onclick=()=>get('cinema-player').close();get('cinema-player').addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();step(1)}if(e.key==='ArrowLeft'){e.preventDefault();step(-1)}});
 get('cinema-pro-export').onclick=()=>{const d=get('cinema-export-dialog');d.returnValue='cancel';d.showModal()};get('cinema-export-dialog').addEventListener('close',()=>proExport(get('cinema-export-dialog').returnValue));
