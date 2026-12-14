@@ -256,9 +256,13 @@
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label for="input-notes" class="field-label mb-0">Vos idées ou notes brutes</label>
-              <span id="notes-counter" class="text-[11px] font-medium text-slate-400">0 mots</span>
+              <div class="flex items-center gap-2">
+                <span id="notes-counter" class="text-[11px] font-medium text-slate-400">0 mots</span>
+                <button type="button" id="btn-voice" aria-pressed="false" title="Dicter vos idées (une idée par phrase)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border" style="background-color: var(--accent-soft); color: var(--accent-main); border-color: var(--accent-border);"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg><span id="btn-voice-label">Dicter</span></button>
+              </div>
             </div>
-            <textarea id="input-notes" rows="8" class="field-input leading-relaxed" placeholder="Saisissez vos idées en vrac, un bloc par ligne..."></textarea>
+            <textarea id="input-notes" rows="8" class="field-input leading-relaxed" placeholder="Saisissez ou dictez vos idées en vrac, un bloc par ligne..."></textarea>
+            <p id="voice-live" class="hidden mt-1.5 text-[11px] italic text-slate-500"></p>
             <div class="flex items-center justify-between mt-1.5">
               <span id="notes-mode" class="text-[11px] text-slate-500"></span>
               <details class="text-[11px] text-slate-500">
@@ -682,7 +686,7 @@
       <div style="flex:1"></div>
       <button type="button" id="creative-import" class="inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold border" style="background-color: var(--accent-soft); color: var(--accent-main); border-color: var(--accent-border);">Reprendre mon contenu</button>
     </div>
-    <iframe id="creative-frame" title="Studio créatif" style="flex:1;width:100%;border:0;"></iframe>
+    <iframe id="creative-frame" allow="microphone" title="Studio créatif" style="flex:1;width:100%;border:0;"></iframe>
   </div>
   <script>
     /* =========================================================
@@ -5268,6 +5272,55 @@ Answer only with this JSON:
         }
       });
       window.addEventListener("appinstalled", () => { btn.classList.add("hidden"); showToast("Studio Exécutif installé."); });
+
+
+    /* ---------- Dictée vocale (navigateur, aucune clé, aucun audio stocké) ---------- */
+    (function () {
+      const btn = $("btn-voice"), label = $("btn-voice-label"), live = $("voice-live"), notes = $("input-notes");
+      if (!btn || !notes) return;
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let rec = null, wanted = false;
+      function ui(on) {
+        btn.setAttribute("aria-pressed", String(on));
+        label.textContent = on ? "Arrêter" : "Dicter";
+        btn.style.backgroundColor = on ? "#B42318" : "var(--accent-soft)";
+        btn.style.color = on ? "#fff" : "var(--accent-main)";
+        live.classList.toggle("hidden", !on);
+        if (on) live.textContent = "Parlez : chaque phrase devient une ligne.";
+      }
+      function append(text) {
+        const t = text.trim(); if (!t) return;
+        const v = notes.value;
+        notes.value = v + (v.trim() && !/\n$/.test(v) ? "\n" : "") + t.charAt(0).toUpperCase() + t.slice(1);
+        notes.dispatchEvent(new Event("input", { bubbles: true }));
+        notes.scrollTop = notes.scrollHeight;
+      }
+      function start() {
+        rec = new Rec(); rec.lang = "fr-FR"; rec.continuous = true; rec.interimResults = true;
+        rec.onresult = e => {
+          let interim = "";
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const r = e.results[i];
+            if (r.isFinal) append(r[0].transcript); else interim += r[0].transcript;
+          }
+          live.textContent = interim || "À l'écoute…";
+        };
+        rec.onerror = e => {
+          const msg = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Micro refusé : autorisez-le dans la barre d'adresse du navigateur."
+            : e.error === "network" ? "La dictée nécessite une connexion Internet."
+            : e.error === "no-speech" ? "" : "Dictée interrompue (" + e.error + ").";
+          if (e.error !== "no-speech") wanted = false;
+          if (msg) showToast(msg, 5000);
+        };
+        rec.onend = () => { if (wanted) { try { rec.start(); return; } catch (_) {} } wanted = false; rec = null; ui(false); };
+        try { rec.start(); wanted = true; ui(true); } catch (err) { showToast("Impossible de démarrer la dictée.", 4000); }
+      }
+      btn.addEventListener("click", () => {
+        if (!Rec) { showToast("Dictée non disponible dans ce navigateur : utilisez Chrome ou Edge.", 6000); return; }
+        if (rec) { wanted = false; rec.stop(); return; }
+        start();
+      });
+    })();
 
     /* ---------- Studio créatif (intégré, une seule application) ---------- */
     (function () {
