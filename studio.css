@@ -32,3 +32,6 @@ nav button[data-tab=cinema]{border:1px solid #9a806048;color:#dcc29a;font-weight
 .express-results .concept{border:1px solid var(--line);border-radius:8px;overflow:hidden}.express-results .concept svg{display:block;width:100%;height:auto}.express-results .concept strong{font-size:12px}.express-results .concept small{display:block;color:var(--muted);padding:0 10px 10px;font-size:10px}
 #express-status{overflow-wrap:anywhere}#express-image-prompt{font-size:11px}#express-png{font-size:11px;white-space:nowrap}
 @media(max-width:760px){.assistant{flex-wrap:wrap}.assistant input{min-width:120px}#library{max-height:520px}}
+
+/* Entrée discrète vers le parcours guidé. */
+.guide-entry{display:block;color:var(--gold);font-size:12px;font-weight:700;text-decoration:none;padding:12px 0;margin:0 0 12px}.guide-entry:hover{text-decoration:underline}
