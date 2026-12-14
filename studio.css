@@ -2,3 +2,14 @@
 .inline-editor{position:fixed;z-index:1000;resize:both;line-height:1.22;border:2px solid #28a9ff;outline:0;padding:0;box-shadow:0 6px 24px #0005;border-radius:0;}
 
 @font-face{font-family:Inter;src:url(fonts/inter-latin-ext-400-normal.woff2) format("woff2");font-weight:400;unicode-range:U+0100-024F,U+1E00-1EFF}@font-face{font-family:Inter;src:url(fonts/inter-latin-ext-700-normal.woff2) format("woff2");font-weight:700;unicode-range:U+0100-024F,U+1E00-1EFF}
+
+/* Dictée vocale */
+.brief-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
+.brief-heading label{margin:0}.voice-button{display:inline-flex;align-items:center;gap:6px;color:var(--gold);font-size:11px;font-weight:700;padding:8px 10px}
+.voice-button[aria-pressed=true]{border-color:#e38a80;color:#ffd2cb;background:#392a2b}
+.voice-button[aria-pressed=true] svg{animation:voice-pulse 1.4s ease-in-out infinite}
+@keyframes voice-pulse{50%{opacity:.42}}@media(prefers-reduced-motion:reduce){.voice-button svg{animation:none!important}}
+.voice-panel{border:1px solid var(--line);border-radius:8px;margin-top:8px;padding:10px;background:#24282b}
+.voice-preview{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;max-height:160px;overflow:auto;min-height:24px;color:var(--text)}
+.voice-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}.voice-actions button{font-size:11px;padding:6px 9px}
+.voice-status{font-size:11px;margin:6px 0 0;line-height:1.45}
