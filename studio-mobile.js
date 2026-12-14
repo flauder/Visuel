@@ -27,7 +27,7 @@ function textEdit(o){
 }
 window.studioMobileTextEdit=textEdit;
 get('mobile-text-dialog').addEventListener('close',()=>{const d=get('mobile-text-dialog'),target=textTarget;textTarget=null;if(d.returnValue!=='save'||!target||doc.id!==target.project||current().id!==target.page)return;const o=current().objects.find(x=>x.id===target.object);if(!o||o.locked)return;const value=get('mobile-text-value').value.slice(0,10000);if(value!==o.text)mutate(()=>o.text=value)});
-get('mobile-nav').querySelectorAll('[data-mobile-view]').forEach(b=>b.onclick=()=>show(b.dataset.mobileView));
+get('mobile-nav').querySelectorAll('[data-mobile-view]').forEach(b=>b.onclick=()=>{if(b.dataset.mobileView==='create'){location.assign('./studio-guide.html');return}show(b.dataset.mobileView)});
 get('mobile-more').querySelectorAll('[data-mobile-panel]').forEach(b=>b.onclick=()=>show('panel',b.dataset.mobilePanel));
 get('mobile-back-editor').onclick=()=>show('edit');get('mobile-properties').onclick=()=>show('properties');
 get('mobile-text').onclick=()=>{let o=obj();if(!o||o.type!=='text'){add('text');o=obj()}if(o?.locked){status('Déverrouillez le texte dans Réglages');return}textEdit(o)};
@@ -52,5 +52,5 @@ async function install(){
  get('mobile-install-dialog').showModal()
 }
 get('mobile-install').onclick=install;get('mobile-more-install').onclick=install;
-if(media.matches)show('create');refresh();
+if(media.matches)show(new URLSearchParams(location.search).get('view')==='projects'?'projects':'create');refresh();
 })();
