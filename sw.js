@@ -1,6 +1,6 @@
 /* Service worker Studio Exécutif : l'application s'ouvre et fonctionne sans réseau.
    Les appels aux API (Gemini, OpenAI, Openverse, Pollinations) restent en ligne. */
-const VERSION = "studio-executif-v2.4-one";
+const VERSION = "studio-executif-guide-v1-4-one";
 const APP_SHELL = [
       "./",
       "assets/app.css",
@@ -33,6 +33,10 @@ const APP_SHELL = [
       "studio-mobile.js",
       "studio-mobile.css",
       "studio-mobile.webmanifest",
+      "studio-guide.html",
+      "studio-guide.css",
+      "studio-guide.js",
+      "studio-guide-bridge.js",
       "manifest.webmanifest",
       "vendor/html2canvas.min.js",
       "vendor/jspdf.umd.min.js",
