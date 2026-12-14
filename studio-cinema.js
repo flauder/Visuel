@@ -133,14 +133,20 @@ function expressSplit(text){
 }
 function expressPlans(f,choice,round=0){
  const suggested=Number.isInteger(f.suggestedStyle)?f.suggestedStyle:0;
- const base=[suggested,...[3,1,0,4,5,6,7,2].filter(i=>i!==suggested)];
+ const guide=f.guide||null;
+ const mood={premium:[0,3,7,5],impact:[4,6,1,0],warm:[5,2,3,0],future:[1,6,7,0]};
+ const audiences={clients:[0,3,5],professionnels:[3,7,0],equipe:[3,1,2],public:[1,3,0]};
+ const recommended=mood[guide?.mood]||audiences[guide?.audience]||[suggested,3,1];
+ const base=[...new Set([...recommended,suggested,3,1,0,4,5,6,7,2])];
  const offset=round===0?0:(round*2)%base.length;
  const styleSet=choice==='auto'?[0,1,2].map(i=>base[(i+offset)%base.length]):[Number(choice),Number(choice),Number(choice)];
  const one=f.copy.length<=3&&(!f.forceSeries||!f.copy.length);
- return styleSet.map((index,i)=>{const s=styles[index],firstLayout=([0,3,2][i]+round*2)%8,detailLayouts=[3,4,6,5];const cfg={...f,style:s};let pages;
+ const byGoal={informer:[3,6,2],convaincre:[0,2,5],inspirer:[1,0,3],former:[4,3,6]};
+ const preferred=byGoal[guide?.goal]||[0,3,2];
+ return styleSet.map((index,i)=>{const s=styles[index],firstLayout=(preferred[i]+round*2)%8,detailLayouts=[3,4,6,5];const cfg={...f,style:s};let pages;
  if(one)pages=[buildCinema({...cfg,layout:firstLayout})];
  else{pages=[buildCinema({...cfg,layout:firstLayout,copy:[]})];for(let k=0;k<f.copy.length;k+=3){pages.push(buildCinema({...cfg,layout:detailLayouts[(k/3+i)%detailLayouts.length],copy:f.copy.slice(k,k+3),kicker:'PARTIE '+String(k/3+1).padStart(2,'0')}))}}
- return{label:choice==='auto'?s.name.replace(/^\d+\s*\/\s*/,''):layouts[firstLayout],pages};
+ return{label:choice==='auto'?s.name.replace(/^\d+\s*\/\s*/,''):layouts[firstLayout],pages,guide};
  })
 }
 function expressInfer(raw){
@@ -150,11 +156,11 @@ function expressInfer(raw){
  const forceSeries=/\b(carrousel|carousel|diaporama|slides|presentation multipage)\b/.test(s);
  return{format,suggestedStyle,forceSeries};
 }
-function expressInput(){const raw=get('brief').value;const info=expressSplit(raw);if(!info)throw Error('Écrivez ou dictez votre idée.');const inferred=expressInfer(raw);const chosen=get('format').value;const [w,h]=(chosen==='auto'?inferred.format:chosen).split(',').map(Number);return{...info,...inferred,w,h,kicker:''}}
+function expressInput(){const raw=get('brief').value;const info=expressSplit(raw);if(!info)throw Error('Écrivez ou dictez votre idée.');const inferred=expressInfer(raw);const chosen=get('format').value;const [w,h]=(chosen==='auto'?inferred.format:chosen).split(',').map(Number);const guide=window.STUDIO_GUIDE_CONTEXT||null;return{...info,...inferred,forceSeries:inferred.forceSeries||guide?.medium==='carrousel',w,h,kicker:'',guide}}
 let remixRound=0;
 function simpleScreen(results){get('simple-compose').hidden=results;get('simple-results').hidden=!results;get('library').scrollTop=0;}
 let expressBusy=false;
-async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status'),main=document.querySelector('main'),header=document.querySelector('header');main.inert=true;header.inert=true;try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');document.dispatchEvent(new CustomEvent('studio:creation-ready'))}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false;main.inert=false;header.inert=false}}
+async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status'),main=document.querySelector('main'),header=document.querySelector('header');main.inert=true;header.inert=true;try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);doc.creativeBrief=plan.guide?{...plan.guide}:null;selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');document.dispatchEvent(new CustomEvent('studio:creation-ready'))}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false;main.inert=false;header.inert=false}}
 async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value,remixRound);for(const [i,plan] of plans.entries()){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s);if(i===0)item.append(el('div',{class:'simple-recommended'},'Suggestion'));item.append(el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · toucher pour modifier'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');simpleScreen(true);status('Propositions prêtes')}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
 styles.forEach((s,i)=>get('express-style').append(el('option',{value:i},s.name.replace(/^\d+\s*\/\s*/,''))));
 get('concepts').onclick=()=>{remixRound=0;expressGenerate()};
