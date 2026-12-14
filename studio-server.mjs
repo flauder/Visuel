@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 /* Local single-user server. Do not expose to a public network without auth,
    HTTPS, a quota store and operational hardening. No secrets in static files. */
 const root=dirname(fileURLToPath(import.meta.url)), port=Number(process.env.PORT||8787), host='127.0.0.1';
-const key=process.env.GEMINI_API_KEY||'', textModel=process.env.GEMINI_TEXT_MODEL||'', imageModel=process.env.GEMINI_IMAGE_MODEL||'';
+const key=process.env.GEMINI_API_KEY||'', textModel=process.env.GEMINI_TEXT_MODEL||'gemini-3.5-flash', imageModel=process.env.GEMINI_IMAGE_MODEL||'gemini-3.1-flash-image';
 const maxCalls=Math.max(1,Math.min(100,Number(process.env.STUDIO_MAX_CALLS)||20));let calls=0,inflight=false;
 const staticFiles=new Set(['index.html','studio.html','studio.css','studio.js','studio-voice.js','studio-cinema.js','studio-ai.js','sw.js','manifest.webmanifest','assets/app.css','assets/fonts.css']);
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.woff2':'font/woff2','.webmanifest':'application/manifest+json'};

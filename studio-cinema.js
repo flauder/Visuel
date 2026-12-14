@@ -31,7 +31,7 @@ function buildCinema({title,kicker,copy,style:s,layout,w,h}){
  const p=page(w,h);p.bg=s.bg;const a=art(p,s),{W,H,U,rect,orb,line,txt}=a;const m=U*.065;const portrait=H>W*1.12;const body=copy.filter(Boolean);const footerY=H-m*.85;const usable=W-2*m;const innerH=H-2*m;
  const bg=()=>rect(0,0,W,H,s.bg,{gradient:'linear',fill2:s.soft,angle:145});
  const label=(x=m,y=m)=>txt(kicker||'DIRECTION ARTISTIQUE',x,y,W-2*x,U*.05,U*.018,s.accent,700);
- const foot=()=>{line(m,footerY-U*.015,usable,0.5,s.accent,{opacity:.55});txt('STUDIO / DESIGN INTELLIGENCE',m,footerY,usable*.78,U*.04,U*.012,s.accent,700)};
+ const foot=()=>{line(m,footerY-U*.015,usable,0.5,s.accent,{opacity:.55})};
  function bodyStack(items,x,y,bw,bh,color=s.ink){if(!items.length)return;const rh=bh/items.length;items.forEach((v,i)=>{txt(v,x,y+i*rh,bw,rh-U*.008,Math.min(U*.034,rh*.32),color,400)})}
  function captioned(items,x,y,bw,bh){if(!items.length)return;const count=items.length,rh=bh/count;items.forEach((v,i)=>{line(x,y+i*rh,bw,0.5,s.accent,{opacity:.6});txt(String(i+1).padStart(2,'0'),x,y+i*rh+U*.012,bw*.15,rh*.5,U*.026,s.accent,700);txt(v,x+bw*.17,y+i*rh+U*.012,bw*.83,rh-U*.02,Math.min(U*.034,rh*.32),s.ink,400)})}
  bg();
