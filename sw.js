@@ -1,6 +1,6 @@
 /* Service worker Studio Exécutif : l'application s'ouvre et fonctionne sans réseau.
    Les appels aux API (Gemini, OpenAI, Openverse, Pollinations) restent en ligne. */
-const VERSION = "studio-executif-v3.0.0";
+const VERSION = "studio-executif-v3.0.1";
 const APP_SHELL = [
       "./",
       "assets/app.css",
@@ -38,7 +38,7 @@ const APP_SHELL = [
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(APP_SHELL.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
@@ -56,7 +56,7 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).then(res => {
+      fetch(req, { cache: "no-store" }).then(res => {
         if(res.ok){const copy = res.clone();caches.open(VERSION).then(c => c.put(req, copy));}
         return res;
       }).catch(() => caches.match(req))
