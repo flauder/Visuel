@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F7F7F5">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Studio — Création guidée</title>
+<link rel="icon" href="icons/favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="studio-mobile.webmanifest">
+<link rel="stylesheet" href="studio-guide.css">
+<script src="studio-guide.js" defer></script>
+</head>
+<body>
+<header class="top">
+<a class="brand" href="studio-guide.html" aria-label="Studio, accueil">studio<span>.</span></a>
+<span class="top-caption">CRÉATION GUIDÉE</span>
+<a class="top-link" href="studio.html">Mes projets <span aria-hidden="true">↗</span></a>
+</header>
+<main class="shell">
+<div class="progress-top">
+<span id="phase-label">Votre contenu</span>
+<span id="step-count">01 / 06</span>
+</div>
+<div class="progress-track" role="progressbar" aria-label="Progression du parcours" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div>
+<div class="panel">
+<section id="content-step" aria-labelledby="content-title">
+<p class="eyebrow">01 — LA MATIÈRE PREMIÈRE</p>
+<h1 id="content-title">Qu'avez-vous envie de raconter ?</h1>
+<p class="description">Dictez ou écrivez votre contenu tel qu'il vous vient. Studio vous demandera ensuite comment le présenter.</p>
+<label for="source-content" class="field-label">Votre texte, vos idées ou votre histoire</label>
+<textarea id="source-content" rows="8" maxlength="16000" placeholder="Exemple : Les agents IA changent la manière de travailler. Ils peuvent exécuter des tâches, mais l'humain doit garder la décision finale."></textarea>
+<div class="content-tools">
+  <button type="button" class="tool-button" id="mic-start" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"></path></svg><span>Dicter mon contenu</span></button>
+  <button type="button" class="tool-button" id="mic-stop" hidden>Terminer la dictée</button>
+  <span id="char-count">0 caractère</span>
+</div>
+<p class="notice" id="voice-notice" role="status" aria-live="polite">La dictée dépend du navigateur et peut utiliser un service de reconnaissance en ligne.</p>
+</section>
+<section id="question-step" aria-labelledby="question-title" hidden>
+<p class="eyebrow" id="question-eyebrow">LE CONTEXTE</p>
+<h1 id="question-title"></h1>
+<p class="description" id="question-description"></p>
+<div id="choices" class="choices" role="group" aria-labelledby="question-title"></div>
+<div class="custom-wrap">
+<button type="button" id="custom-toggle" class="custom-toggle" aria-expanded="false">Préciser ma réponse <span aria-hidden="true">+</span></button>
+<div id="custom-panel" hidden>
+<label for="custom-answer" class="field-label">Votre réponse</label>
+<input id="custom-answer" maxlength="100" autocomplete="off" placeholder="Écrivez votre précision...">
+</div>
+</div>
+</section>
+<section id="review-step" aria-labelledby="review-title" hidden>
+<p class="eyebrow">PRÊT POUR LA CRÉATION</p>
+<h1 id="review-title">Studio a les éléments essentiels.</h1>
+<p class="description">Voici vos choix. Vous pouvez encore les modifier, ou laisser Studio interpréter les réponses laissées vides.</p>
+<div class="review">
+<div class="review-source"><span>Votre contenu</span><p id="review-content"></p><button type="button" data-edit-step="0">Modifier</button></div>
+<div id="review-answers"></div>
+</div>
+<p class="notice">Les compositions sont calculées localement. Aucun appel IA payant n'est effectué. Les créations restent éditables.</p>
+</section>
+<div id="error" class="error" role="alert" hidden></div>
+</div>
+<footer class="actions">
+<button type="button" id="back" class="btn-back" hidden>Retour</button>
+<button type="button" id="skip" class="btn-skip" hidden>Passer</button>
+<button type="button" id="next" class="btn-primary">Continuer <span aria-hidden="true">→</span></button>
+</footer>
+</main>
+</body>
+</html>
