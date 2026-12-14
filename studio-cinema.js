@@ -5,7 +5,7 @@ const get=id=>document.getElementById(id);
 const styles=[
  {name:'01 / Prestige — champagne & noir',bg:'#101211',ink:'#f7f0e2',accent:'#d7b982',soft:'#36392f',light:'#7c7059',font:'Georgia',body:'Inter'},
  {name:'02 / Odyssey — bleu nuit',bg:'#070e1c',ink:'#e9f2ff',accent:'#70c9ea',soft:'#172b46',light:'#3a668a',font:'Inter',body:'Inter'},
- {name:'03 / A24 — film indépendant',bg:'#1d2018',ink:'#efecce',accent:'#e9ab69',soft:'#474a34',light:'#887b54',font:'Georgia',body:'Inter'},
+ {name:'03 / Indépendant — film d’auteur',bg:'#1d2018',ink:'#efecce',accent:'#e9ab69',soft:'#474a34',light:'#887b54',font:'Georgia',body:'Inter'},
  {name:'04 / Éditorial — ivoire & encre',bg:'#f3ede1',ink:'#202d28',accent:'#9a6d3d',soft:'#e3d6c3',light:'#b8a78d',font:'Georgia',body:'Inter'},
  {name:'05 / Noir — rouge signature',bg:'#111111',ink:'#f6f1e8',accent:'#e34f42',soft:'#303030',light:'#6d302c',font:'Inter',body:'Inter'},
  {name:'06 / Horizon — désert minéral',bg:'#e8d1b3',ink:'#39271f',accent:'#9b4635',soft:'#cba78a',light:'#b67552',font:'Georgia',body:'Inter'},
@@ -67,8 +67,8 @@ function buildCinema({title,kicker,copy,style:s,layout,w,h}){
    foot();
  }else if(layout===5){
    const split=portrait?H*.48:W*.53;
-   if(portrait){rect(0,split,W,H-split,s.accent,{gradient:'linear',fill2:s.soft,angle:135});label();txt(title,m,H*.15,usable,H*.27,U*.1,s.ink,700,s.font);bodyStack(body,m,split+U*.07,usable,H-split-U*.18,s.ink)}
-   else{rect(split,0,W-split,H,s.accent,{gradient:'linear',fill2:s.soft,angle:125});label();txt(title,m,H*.2,split-m*2,H*.60,U*.10,s.ink,700,s.font);bodyStack(body,split+m,H*.2,W-split-2*m,H*.60,s.ink)}
+   if(portrait){rect(0,split,W,H-split,s.soft,{gradient:'linear',fill2:s.bg,angle:135});label();txt(title,m,H*.15,usable,H*.27,U*.1,s.ink,700,s.font);bodyStack(body,m,split+U*.07,usable,H-split-U*.18,s.ink)}
+   else{rect(split,0,W-split,H,s.soft,{gradient:'linear',fill2:s.bg,angle:125});label();txt(title,m,H*.2,split-m*2,H*.60,U*.10,s.ink,700,s.font);bodyStack(body,split+m,H*.2,W-split-2*m,H*.60,s.ink)}
    foot();
  }else if(layout===6){
    label();txt(title,m,H*.13,usable,H*.24,U*.085,s.ink,700,s.font);
