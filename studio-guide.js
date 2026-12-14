@@ -75,7 +75,7 @@
    const b=document.createElement('button');b.type='button';b.className='choice';b.dataset.value=entry.id;b.setAttribute('aria-pressed',String(state.answers[q.id]===entry.id));
    const a=document.createElement('span');a.className='choice-title';a.textContent=entry.label;
    const d=document.createElement('span');d.className='choice-desc';d.textContent=entry.desc;b.append(a,d);
-   b.addEventListener('click',()=>{if(isBusy)return;state.answers[q.id]=entry.id;saveDraft();next()});root.append(b);
+   b.addEventListener('click',()=>{if(isBusy)return;state.answers[q.id]=entry.id;$('custom-panel').hidden=true;$('custom-answer').value='';saveDraft();next()});root.append(b);
   }
   $('custom-toggle').setAttribute('aria-expanded','false');$('custom-panel').hidden=true;$('custom-answer').value='';
   if(state.answers[q.id]&&!OPTIONS[q.id].some(x=>x.id===state.answers[q.id])){
@@ -155,7 +155,7 @@
    $('mic-start').setAttribute('aria-pressed','true');$('mic-start').hidden=true;$('mic-stop').hidden=false;
    $('voice-notice').textContent='Dictée en cours. Terminer lorsque vous avez fini.';
    r.onresult=event=>{
-    let transcript='';for(const item of event.results){transcript+=text(item[0]?.transcript)}speechHadResult=!!transcript.trim();
+    let transcript='';for(let i=0;i<event.results.length;i++){transcript+=text(event.results[i][0]?.transcript)}speechHadResult=!!transcript.trim();
     const prefix=originalSpeech?originalSpeech+'\n':'';
     $('source-content').value=(prefix+transcript).slice(0,MAX_CONTENT);updateContent();
    };
