@@ -1,6 +1,6 @@
 /* Service worker Studio Exécutif : l'application s'ouvre et fonctionne sans réseau.
    Les appels aux API (Gemini, OpenAI, Openverse, Pollinations) restent en ligne. */
-const VERSION = "studio-executif-v2.0.2-voice";
+const VERSION = "studio-executif-v2.1.0-cinema";
 const APP_SHELL = [
       "./",
       "assets/app.css",
@@ -29,6 +29,8 @@ const APP_SHELL = [
       "studio.css",
       "studio.js",
       "studio-voice.js",
+      "studio-cinema.js",
+      "studio-ai.js",
       "manifest.webmanifest",
       "vendor/html2canvas.min.js",
       "vendor/jspdf.umd.min.js",
@@ -55,8 +57,7 @@ self.addEventListener("fetch", event => {
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req).then(res => {
-        const copy = res.clone();
-        caches.open(VERSION).then(c => c.put(req, copy));
+        if(res.ok){const copy = res.clone();caches.open(VERSION).then(c => c.put(req, copy));}
         return res;
       }).catch(() => caches.match(req))
     );
