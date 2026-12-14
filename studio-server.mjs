@@ -69,7 +69,7 @@ const server=http.createServer(async(req,res)=>{
   }finally{inflight=false}
  }
  if(!['GET','HEAD'].includes(req.method))throw problem(405,'Méthode refusée');
- const file=decodeURIComponent(url.pathname==='/'?'studio.html':url.pathname.slice(1));
+ const file=decodeURIComponent(url.pathname==='/'?'index.html':url.pathname.slice(1));
  if(!staticFiles.has(file)&&!/^fonts\/[a-z0-9-]+\.woff2$/.test(file)&&!/^icons\/[a-z0-9-]+\.png$/.test(file)&&!/^vendor\/(?:html2canvas\.min|jspdf\.umd\.min|pptxgen\.bundle)\.js$/.test(file))throw problem(404,'Fichier inconnu');
  const path=resolve(root,file);if(!path.startsWith(root+sep))throw problem(403,'Chemin refusé');
  const info=await stat(path);if(!info.isFile())throw problem(404,'Fichier inconnu');
@@ -77,4 +77,4 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){if(!res.headersSent)json(res,e.status|| (e.code==='ENOENT'?404:500),e.status?{error:e.message}:{error:e.code==='ENOENT'?'Fichier inconnu':'Erreur interne ou service indisponible'});else res.end()}
 });
 server.requestTimeout=180000;server.headersTimeout=15000;
-server.listen(port,host,()=>console.log('Studio : http://127.0.0.1:'+port+'/studio.html | Gemini '+(key?'clé configurée':'non configuré')+' | limite '+maxCalls+' appels/session'));
+server.listen(port,host,()=>console.log('Studio Exécutif : http://127.0.0.1:'+port+'/ | Gemini '+(key?'clé configurée':'non configuré')+' | limite '+maxCalls+' appels/session'));

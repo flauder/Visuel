@@ -25,3 +25,6 @@
 .cinema-player-controls{display:flex;justify-content:center;align-items:center;gap:12px;padding:14px;background:#141618;color:var(--muted)}
 nav button[data-tab=cinema]{border:1px solid #9a806048;color:#dcc29a;font-weight:700}
 @media(max-width:760px){#cinema-pro-export{font-size:10px}.cinema-player-controls{gap:4px}.cinema-player-controls button{font-size:11px}}
+
+/* Intégré dans le Studio Exécutif */
+body.embedded header .brand{display:none}
