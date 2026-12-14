@@ -5,7 +5,9 @@
  */
 (()=>{
  const KEY='studio.guide.pending.v1';
- if(new URLSearchParams(location.search).get('guided')!=='1')return;
+ const search=new URLSearchParams(location.search);
+ if(search.get('view')==='projects'){document.addEventListener('studio:ready',()=>document.querySelector('[data-tab="projects"]')?.click(),{once:true});return}
+ if(search.get('guided')!=='1')return;
  let payload=null;
  try{
   payload=JSON.parse(sessionStorage.getItem(KEY)||'null');
@@ -19,7 +21,7 @@
   medium:new Set(['auto','linkedin','carrousel','presentation','story','affiche','a4']),
   mood:new Set(['auto','premium','impact','warm','future'])
  };
- const context={};for(const [field,options] of Object.entries(allowed)){const value=payload.context[field];context[field]=typeof value==='string'&&options.has(value)?value:'auto'}
+ const context={};for(const [field,options] of Object.entries(allowed)){const value=typeof payload.context[field]==='string'?payload.context[field].trim().slice(0,100):'';context[field]=value&&options.has(value)?value:value||(['medium','mood'].includes(field)?'auto':'')}
  const formats={auto:'auto',linkedin:'1080,1350',carrousel:'1080,1350',presentation:'1600,900',story:'1080,1920',affiche:'1080,1350',a4:'794,1123'};
  function hydrate(){
   const brief=document.getElementById('brief'),format=document.getElementById('format'),style=document.getElementById('express-style'),create=document.getElementById('concepts');
