@@ -1,15 +1,15 @@
 {
-  "name": "Studio — Création guidée",
+  "name": "Studio — Atelier créatif",
   "short_name": "Studio",
-  "description": "Création visuelle guidée sur mobile, sans API payante",
+  "description": "Création visuelle guidée, retouche et exports sur mobile. Sans API payante.",
   "lang": "fr",
   "start_url": "./studio-guide.html",
   "scope": "./",
   "id": "./studio-guide.html",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#141614",
-  "theme_color": "#161816",
+  "background_color": "#FBF8FC",
+  "theme_color": "#FBF8FC",
   "categories": [
     "productivity",
     "design"
