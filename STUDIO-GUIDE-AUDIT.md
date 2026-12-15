@@ -1,3 +1,35 @@
+# Correctifs de l'audit — 15 décembre 2026
+
+Les modifications de cette section ont été appliquées exclusivement à `studio-guide-audit`. Aucune fusion dans `main`.
+
+## Correctifs réalisés
+
+1. **Réponses libres et navigation** : enregistrement dès chaque saisie, en quittant la question par Retour ou Continuer et lors d'une modification depuis le récapitulatif. Le choix d'une carte prédéfinie écrase volontairement la réponse libre, sans collision avec le champ masqué. Passer supprime volontairement la réponse à la question correspondante. `saveDraft` est appelé à chaque étape.
+2. **Dictée** : vérification du contexte sécurisé, indication explicite en l'absence de réseau sans empêcher une éventuelle reconnaissance locale, reconstruction des segments de `event.results` avec espaces (une seule fois par événement), arrêt avant navigation, protection contre un résultat tardif après saisie manuelle. L'audio est géré par le navigateur, et peut être transmis au service vocal du navigateur.
+3. **Projets** : `save(notify, strict)` donne un échec exploitable. L'ouverture d'un autre projet attend l'écriture complète de l'état courant, bloque temporairement l'interface et reste sur l'ancien projet si IndexedDB refuse l'écriture. Même protection pour Nouveau, Import et Storyboard. L'identifiant du projet ouvert est mémorisé une fois l'opération réussie.
+4. **Transmission guidée** : bridge tolérant à un `sessionStorage` indisponible. Le brouillon transmis n'est retiré du stockage qu'après génération des propositions. Si le stockage est bloqué, le parcours reste affiché et propose un export JSON du texte et du contexte.
+5. **PWA** : cache réduit à 14 ressources indispensables ; 16 ressources secondaires non bloquantes, dont V1, polices et bibliothèques d'exports. Priorité au réseau pour HTML, JS et CSS afin de limiter les ressources périmées, avec repli hors ligne. Navigation hors ligne avec paramètres `?guided=1` prise en charge.
+6. **Accessibilité et mobile** : focus de l'étape courante, progression annoncée par `aria-live`, texte intégral dans le récapitulatif, ajustement de la barre d'actions avec `visualViewport` lorsque le clavier apparaît. Les comportements réels iOS/Android restent à contrôler.
+
+## Nuances sur le rapport initial
+
+- L'ancienne sélection d'une carte masquait déjà le champ personnalisé avant `next()`. Le conflit était donc **déjà évité dans ce chemin précis** ; la synchronisation générale des réponses libres a néanmoins été fiabilisée.
+- L'ancien gestionnaire vocal reconstruisait `event.results` à chaque événement, ce qui ne duplique pas automatiquement les segments. Les limites portaient plutôt sur les espaces entre segments, la coexistence avec la saisie manuelle, et la fin de la dictée avant navigation.
+- L'ancienne méthode `save(false)` capturait déjà un instantané de `doc` avant la navigation et sérialisait les écritures. En revanche, elle n'exposait pas l'échec réel de l'enregistrement, ce qui rendait une perte de persistance possible. C'est ce risque qui a été corrigé.
+
+## Vérifications réellement effectuées
+
+- 9 tests de logique avec DOM simulé : retour/reprise d'une réponse libre, remplacement par carte, passage volontaire, récapitulatif intégral, stockage bloqué, contenu vide et 16 001 caractères, transcription cumulative, conservation des saisies manuelles pendant une dictée.
+- 2 simulations du changement de projet : IndexedDB refuse l'écriture (projet courant conservé) ou l'accepte (nouveau projet ouvert).
+- 1 440 générations structurelles avec doubles de fonctions graphiques : valeurs finies, dimensions positives et contenu de test présent.
+- Simulation de Service Worker : installation réussie même si une ressource optionnelle échoue, activation et récupération hors ligne de `studio.html?guided=1`.
+- Vérification de l'existence des ressources du cache dans le dépôt et compilation syntaxique des scripts classiques.
+- Fichier de tests Node sans dépendance ajouté : `tests/studio-guide.test.mjs`, à lancer avec `node --test tests/studio-guide.test.mjs`.
+
+**Non validé dans cette intervention :** tests avec navigateur réel, Safari iPhone, Chrome Android, VoiceOver/TalkBack, exports PDF/PPTX réels, compatibilité du clavier virtuel, performance mesurée. La suite Node déposée n'a pas été exécutée dans le dépôt via un environnement Node connecté ; ses scénarios ont été reproduits dans une simulation JavaScript.
+
+---
+
 # STUDIO GUIDE 1.0 — Contrat d'audit
 
 Dépôt : https://github.com/flauder/Visuel
