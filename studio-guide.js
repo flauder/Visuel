@@ -47,12 +47,12 @@
   {id:'mood',title:'Quelle ambiance vous ressemble ?',subtitle:'Touchez un univers. Il influencera vos trois propositions.',eyebrow:'LA DIRECTION ARTISTIQUE'}
  ];
  const TOTAL=QUESTIONS.length+2;
- const state={step:0,answers:{audience:'',goal:'',medium:'auto',mood:'auto'}};
+ const state={step:0,quickGoal:false,answers:{audience:'',goal:'',medium:'auto',mood:'auto'}};
  let isBusy=false,recognition=null,originalSpeech='',speechHadResult=false,afterVoice=null;
  function text(s){return String(s??'')}
  function labelFor(key,val){const match=OPTIONS[key].find(x=>x.id===val);return match?.label||(val||'Studio choisira')}
- function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,answers:state.answers,content:$('source-content').value}))}catch{}}
- function restoreDraft(){try{const data=JSON.parse(sessionStorage.getItem(STORE_DRAFT)||'null');if(!data||typeof data!=='object')return;if(typeof data.content==='string')$('source-content').value=data.content.slice(0,MAX_CONTENT);for(const q of QUESTIONS){if(typeof data.answers?.[q.id]==='string')state.answers[q.id]=data.answers[q.id].slice(0,100)}state.step=Number.isInteger(data.step)?Math.max(0,Math.min(TOTAL-1,data.step)):0}catch{}}
+ function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,quickGoal:state.quickGoal,answers:state.answers,content:$('source-content').value}))}catch{}}
+ function restoreDraft(){try{const data=JSON.parse(sessionStorage.getItem(STORE_DRAFT)||'null');if(!data||typeof data!=='object')return;if(typeof data.content==='string')$('source-content').value=data.content.slice(0,MAX_CONTENT);for(const q of QUESTIONS){if(typeof data.answers?.[q.id]==='string')state.answers[q.id]=data.answers[q.id].slice(0,100)}state.step=Number.isInteger(data.step)?Math.max(0,Math.min(TOTAL-1,data.step)):0;state.quickGoal=data.quickGoal===true}catch{}}
  function error(message){$('error').textContent=message;$('error').hidden=!message}
  function updateContent(){const n=$('source-content').value.length;$('char-count').textContent=n+' caractère'+(n>1?'s':'');saveDraft()}
  function activeQuestion(){return QUESTIONS[state.step-1]||null}
@@ -150,10 +150,10 @@
   if(state.step===0&&!validateContent())return;
   persistCustom();
   if(state.step===TOTAL-1){submit();return}
-  state.step++;render()
+  state.step=state.step===1&&state.quickGoal&&state.answers.goal?3:state.step+1;render()
  }
  function prev(){if(isBusy||state.step===0)return;move(state.step-1)}
- function skip(){if(isBusy||!activeQuestion())return;state.answers[activeQuestion().id]='';$('custom-panel').hidden=true;$('custom-answer').value='';state.step++;render()}
+ function skip(){if(isBusy||!activeQuestion())return;state.answers[activeQuestion().id]='';$('custom-panel').hidden=true;$('custom-answer').value='';state.step=state.step===1&&state.quickGoal&&state.answers.goal?3:state.step+1;render()}
  function submit(){
   if(!validateContent())return;
   isBusy=true;$('next').disabled=true;
@@ -231,6 +231,7 @@
  document.querySelectorAll('[data-quick-goal]').forEach(b=>b.addEventListener('click',()=>{
   const goal=b.dataset.quickGoal;
   state.answers.goal=state.answers.goal===goal?'':goal;
+  state.quickGoal=!!state.answers.goal;
   saveDraft();
   document.querySelectorAll('[data-quick-goal]').forEach(chip=>chip.setAttribute('aria-pressed',String(state.answers.goal===chip.dataset.quickGoal)));
  }));
