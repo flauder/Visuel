@@ -254,3 +254,58 @@
 @media(prefers-reduced-motion:reduce){
  .aurora-guide *, .aurora-editor *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
+
+
+/* Mobile creation gallery — snap cards, swipe and explicit previous/next controls. */
+.aurora-gallery-controls{display:none;align-items:center;justify-content:center;gap:14px;margin:10px 0}
+.aurora-gallery-controls button{border:1px solid #e6dcef;background:#fff;color:#6b349e;border-radius:50%;width:44px;height:44px;font-size:20px;box-shadow:0 6px 15px #592d7c12}
+.aurora-gallery-controls button:disabled{opacity:.35}
+.aurora-gallery-controls span{font-size:12px;color:#87728e;font-weight:700;letter-spacing:1px}
+.aurora-editor #simple-results .simple-result-heading{padding:10px 0 0}
+.aurora-editor #simple-results .simple-result-heading .eyebrow{letter-spacing:1.75px}
+.aurora-editor #simple-results .simple-result-heading h2{color:#2d1f3a;letter-spacing:-1.6px}
+.aurora-editor #simple-remix{border-color:#d6c6e7;background:#f7effc;color:#63399a;font-weight:700;border-radius:13px;min-height:48px}
+@media(max-width:760px){
+ .aurora-editor #simple-results .express-results{
+  display:flex;
+  flex-direction:row;
+  flex-wrap:nowrap;
+  gap:14px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scroll-snap-type:x mandatory;
+  scroll-padding-inline:6px;
+  -webkit-overflow-scrolling:touch;
+  padding:12px 6px 21px;
+  margin:2px -6px 0;
+  scrollbar-width:none;
+ }
+ .aurora-editor #simple-results .express-results::-webkit-scrollbar{display:none}
+ .aurora-editor #simple-results .express-results .concept{
+  flex:0 0 91%;
+  width:91%;
+  min-width:0;
+  align-self:start;
+  scroll-snap-align:center;
+  text-align:left;
+  border:1px solid #e5d9ef;
+  border-radius:20px;
+  background:#fff;
+  box-shadow:0 13px 28px #48275d15;
+  margin:0;
+ }
+ .aurora-editor #simple-results .express-results .concept svg{display:block;width:100%;height:auto;max-height:none;aspect-ratio:4/5;object-fit:contain;background:#f5eff8}
+ .aurora-gallery-controls{display:flex}
+ .aurora-editor #simple-results .express-results .concept strong{font-size:16px;padding:13px 15px 3px}
+ .aurora-editor #simple-results .express-results .concept small{font-size:12px;padding:0 15px 15px;color:#86758f}
+ .aurora-editor .mobile-edit-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px 10px calc(7px + env(safe-area-inset-bottom,0px))}
+ .aurora-editor .mobile-edit-actions button{min-height:58px;background:#fff;border:1px solid #ece1f0;box-shadow:0 3px 12px #5632770b;padding:7px 2px;gap:6px}
+ .aurora-editor .mobile-edit-actions button:last-child{background:linear-gradient(130deg,#6a3bab,#945acf);border-color:#8548b8;color:white}
+ .aurora-editor .mobile-edit-actions button svg{width:21px;height:21px}
+ .aurora-editor .mobile-extra-tools{display:none!important}
+ .aurora-editor .workspace[data-simple-tools=open] .mobile-extra-tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:8px 11px;background:#fff}
+ .aurora-editor .mobile-extra-tools button{display:flex;align-items:center;justify-content:center;gap:5px;border:1px solid #eee3ef;background:#faf5fe;color:#634585;padding:9px 3px;min-height:46px;border-radius:11px;font-size:11px}
+ .aurora-editor .mobile-extra-tools button svg{width:17px;height:17px;flex-shrink:0}
+ .aurora-editor .mobile-extra-tools button span{line-height:1.15}
+ .aurora-editor .mobile-canvas-hint #simple-tools{color:#6b4093;border-color:#e4d7ed}
+}
