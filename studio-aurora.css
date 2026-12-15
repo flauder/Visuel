@@ -28,7 +28,7 @@
 .aurora-guide .panel{padding-top:27px}
 .aurora-guide .eyebrow{color:#9466b8;letter-spacing:1.75px;font-size:10px;font-weight:700}
 .aurora-guide h1{font-size:clamp(35px,5.6vw,57px);font-weight:700;letter-spacing:-2.7px;line-height:1.08;max-width:720px}
-.aurora-guide h1 em{font-style:normal;background:linear-gradient(110deg,#723ab9 5%,#bf6eb1 52%,#e89064 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.aurora-guide h1 em{font-style:normal;background:linear-gradient(110deg,#632aa5 5%,#a14f91 52%,#a95338 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .aurora-guide .description{max-width:590px;color:#756c80}
 .aurora-guide .btn-primary{background:linear-gradient(110deg,#482478,#7039bb);border:0;color:#fff;box-shadow:0 10px 24px rgba(86,40,141,.2);font-weight:700}
 .aurora-guide .btn-primary:hover{background:linear-gradient(110deg,#532c8c,#7642c5)}
