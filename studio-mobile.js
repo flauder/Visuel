@@ -27,12 +27,24 @@ function textEdit(o){
 }
 window.studioMobileTextEdit=textEdit;
 get('mobile-text-dialog').addEventListener('close',()=>{const d=get('mobile-text-dialog'),target=textTarget;textTarget=null;if(d.returnValue!=='save'||!target||doc.id!==target.project||current().id!==target.page)return;const o=current().objects.find(x=>x.id===target.object);if(!o||o.locked)return;const value=get('mobile-text-value').value.slice(0,10000);if(value!==o.text)mutate(()=>o.text=value)});
-get('mobile-nav').querySelectorAll('[data-mobile-view]').forEach(b=>b.onclick=()=>{if(b.dataset.mobileView==='create'){location.assign('./studio-guide.html');return}show(b.dataset.mobileView)});
+get('mobile-nav').querySelectorAll('[data-mobile-view]').forEach(b=>b.onclick=()=>{
+ if(b.dataset.mobileView==='create'){
+  save(false,true).then(()=>location.assign('./studio-guide.html')).catch(()=>status('Sauvegarde indisponible : exportez votre projet en JSON avant de quitter.'));
+  return
+ }
+ show(b.dataset.mobileView)
+});
 get('mobile-more').querySelectorAll('[data-mobile-panel]').forEach(b=>b.onclick=()=>show('panel',b.dataset.mobilePanel));
 get('mobile-back-editor').onclick=()=>show('edit');get('mobile-properties').onclick=()=>show('properties');
 get('mobile-text').onclick=()=>{let o=obj();if(!o||o.type!=='text'){add('text');o=obj()}if(o?.locked){status('Déverrouillez le texte dans Réglages');return}textEdit(o)};
 get('mobile-image').onclick=()=>get('image').click();
 get('mobile-preview').onclick=()=>get('cinema-present').click();
+get('mobile-variation').onclick=()=>{
+ if(!get('brief').value.trim()){status('Repartez de votre idée pour créer des variantes.');return}
+ show('create');get('simple-remix').click()
+};
+get('mobile-refine').onclick=()=>{get('audit').click();show('properties');status('Vérification géométrique affichée. Ajustez les éléments et les couleurs.')};
+get('mobile-export').onclick=()=>get('export').click();
 get('mobile-undo').onclick=()=>undo();get('mobile-redo').onclick=()=>redo();
 get('mobile-fit').onclick=()=>{zoom=1;get('zoom').value=100;get('zoom-label').textContent='100%';fit()};
 get('mobile-more-export').onclick=()=>get('export').click();
