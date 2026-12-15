@@ -20,8 +20,8 @@
 </header>
 <main class="shell">
 <div class="progress-top">
-<span id="phase-label">Votre contenu</span>
-<span id="step-count">01 / 06</span>
+<span id="phase-label" aria-live="polite" aria-atomic="true">Votre contenu</span>
+<span id="step-count" aria-live="polite" aria-atomic="true">01 / 06</span>
 </div>
 <div class="progress-track" role="progressbar" aria-label="Progression du parcours" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div>
 <div class="panel">
@@ -61,7 +61,7 @@
 </div>
 <p class="notice">Les compositions sont calculées localement. Aucun appel IA payant n'est effectué. Les créations restent éditables.</p>
 </section>
-<div id="error" class="error" role="alert" hidden></div>
+<div id="error" class="error" role="alert" hidden></div><button id="backup-draft" class="backup-button" type="button" hidden>Télécharger mon contenu et mes choix (.json)</button>
 </div>
 <footer class="actions">
 <button type="button" id="back" class="btn-back" hidden>Retour</button>
