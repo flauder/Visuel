@@ -169,7 +169,37 @@ let remixRound=0;
 function simpleScreen(results){get('simple-compose').hidden=results;get('simple-results').hidden=!results;get('library').scrollTop=0;}
 let expressBusy=false;
 async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status'),main=document.querySelector('main'),header=document.querySelector('header');main.inert=true;header.inert=true;try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);doc.creativeBrief=plan.guide?{...plan.guide}:null;selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');document.dispatchEvent(new CustomEvent('studio:creation-ready'))}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false;main.inert=false;header.inert=false}}
-async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value,remixRound);for(const [i,plan] of plans.entries()){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s);if(i===0)item.append(el('div',{class:'simple-recommended'},'Suggestion'));item.append(el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · toucher pour modifier'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');simpleScreen(true);status('Propositions prêtes');document.dispatchEvent(new CustomEvent('studio:proposals-ready'))}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
+async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value,remixRound);for(const [i,plan] of plans.entries()){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s);if(i===0)item.append(el('div',{class:'simple-recommended'},'Suggestion'));item.append(el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · toucher pour modifier'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');simpleScreen(true);status('Propositions prêtes');galleryUpdate();document.dispatchEvent(new CustomEvent('studio:proposals-ready'))}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
+
+/* Accessible carousel, powered by existing vector previews. */
+const galleryRoot=get('concept-list');
+function gallerySlides(){return Array.from(galleryRoot.querySelectorAll('.concept'))}
+function galleryIndex(){
+ const slides=gallerySlides();if(!slides.length)return 0;
+ let closest=0,best=Infinity;
+ for(let i=0;i<slides.length;i++){
+  const diff=Math.abs(slides[i].getBoundingClientRect().left-galleryRoot.getBoundingClientRect().left);
+  if(diff<best){best=diff;closest=i}
+ }return closest
+}
+function galleryUpdate(){
+ const slides=gallerySlides(),index=galleryIndex();
+ get('gallery-count').textContent=slides.length?String(index+1)+' / '+slides.length:'0 / 0';
+ get('gallery-prev').disabled=!slides.length||index===0;
+ get('gallery-next').disabled=!slides.length||index===slides.length-1
+}
+function galleryMove(delta){
+ const slides=gallerySlides();if(!slides.length)return;
+ const target=slides[Math.max(0,Math.min(slides.length-1,galleryIndex()+delta))];
+ if(!target)return;
+ const left=galleryRoot.scrollLeft+target.getBoundingClientRect().left-galleryRoot.getBoundingClientRect().left;
+ galleryRoot.scrollTo({left,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+get('gallery-prev').onclick=()=>galleryMove(-1);
+get('gallery-next').onclick=()=>galleryMove(1);
+galleryRoot.addEventListener('scroll',galleryUpdate,{passive:true});
+window.addEventListener('resize',galleryUpdate);
+
 styles.forEach((s,i)=>get('express-style').append(el('option',{value:i},s.name.replace(/^\d+\s*\/\s*/,''))));
 get('concepts').onclick=()=>{remixRound=0;expressGenerate()};
 get('simple-back').onclick=()=>{simpleScreen(false);get('brief').focus()};
