@@ -19,7 +19,7 @@
   audience:new Set(['public','clients','professionnels','equipe']),
   goal:new Set(['informer','convaincre','inspirer','former']),
   medium:new Set(['auto','linkedin','carrousel','presentation','story','affiche','a4']),
-  mood:new Set(['auto','premium','impact','warm','future'])
+  mood:new Set(['auto','premium','modern','impact','minimal','future','nature','warm'])
  };
  const context={};for(const [field,options] of Object.entries(allowed)){const value=typeof payload.context[field]==='string'?payload.context[field].trim().slice(0,100):'';context[field]=value&&options.has(value)?value:value||(['medium','mood'].includes(field)?'auto':'')}
  const formats={auto:'auto',linkedin:'1080,1350',carrousel:'1080,1350',presentation:'1600,900',story:'1080,1920',affiche:'1080,1350',a4:'794,1123'};
