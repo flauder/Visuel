@@ -10,7 +10,12 @@ const styles=[
  {name:'05 / Noir — rouge signature',bg:'#111111',ink:'#f6f1e8',accent:'#e34f42',soft:'#303030',light:'#6d302c',font:'Inter',body:'Inter'},
  {name:'06 / Horizon — désert minéral',bg:'#e8d1b3',ink:'#39271f',accent:'#9b4635',soft:'#cba78a',light:'#b67552',font:'Georgia',body:'Inter'},
  {name:'07 / Neon — science-fiction',bg:'#110d23',ink:'#f3ecff',accent:'#d9a1f4',soft:'#30234c',light:'#704d9e',font:'Inter',body:'Inter'},
- {name:'08 / Documentary — glacier',bg:'#e6edf0',ink:'#142c39',accent:'#126b7c',soft:'#c1d3da',light:'#89aab7',font:'Inter',body:'Inter'}
+ {name:'08 / Documentary — glacier',bg:'#e6edf0',ink:'#142c39',accent:'#126b7c',soft:'#c1d3da',light:'#89aab7',font:'Inter',body:'Inter'},
+ {name:'09 / Iris — lavande nocturne',bg:'#2b1749',ink:'#fbf2ff',accent:'#e5a8d1',soft:'#62417d',light:'#b182c9',font:'Georgia',body:'Inter'},
+ {name:'10 / Chrome — bleu électrique',bg:'#17283c',ink:'#f0f8ff',accent:'#94c8ed',soft:'#344f68',light:'#657fa7',font:'Inter',body:'Inter'},
+ {name:'11 / Corail — lumière douce',bg:'#f3bcae',ink:'#3b2645',accent:'#7e4c96',soft:'#f9e3dd',light:'#d67b87',font:'Georgia',body:'Inter'},
+ {name:'12 / Silence — papier ivoire',bg:'#fbf7f0',ink:'#392b3e',accent:'#ad7aa7',soft:'#eae5de',light:'#b7a5a9',font:'Georgia',body:'Inter'},
+ {name:'13 / Botanique — vert profond',bg:'#204439',ink:'#f6efdb',accent:'#b6d59a',soft:'#47715c',light:'#7cae8c',font:'Georgia',body:'Inter'}
 ];
 const layouts=['Affiche héroïque','Éclipse / science-fiction','Manifeste typographique','Éditorial asymétrique','Séquence / storyboard','Écran divisé','Galerie de détails','Chiffre monumental'];
 const style=()=>styles[Number(get('cinema-style').value)]||styles[0];
@@ -134,7 +139,10 @@ function expressSplit(text){
 function expressPlans(f,choice,round=0){
  const suggested=Number.isInteger(f.suggestedStyle)?f.suggestedStyle:0;
  const guide=f.guide||null;
- const mood={premium:[0,3,7,5],impact:[4,6,1,0],warm:[5,2,3,0],future:[1,6,7,0]};
+ const mood={
+ premium:[3,0,8,11],modern:[9,7,11,3],impact:[10,4,6,8],
+ minimal:[11,3,7,0],future:[9,1,6,8],nature:[12,5,2,3],warm:[10,5,3,2]
+ };
  const audiences={clients:[0,3,5],professionnels:[3,7,0],equipe:[3,1,2],public:[1,3,0]};
  const recommended=mood[guide?.mood]||audiences[guide?.audience]||[suggested,3,1];
  const base=[...new Set([...recommended,suggested,3,1,0,4,5,6,7,2])];
