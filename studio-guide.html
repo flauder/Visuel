@@ -3,71 +3,113 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F7F7F5">
+<meta name="theme-color" content="#FBF8FC">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Studio — Création guidée</title>
+<title>Studio — De l'idée à la création</title>
 <link rel="icon" href="icons/favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="studio-mobile.webmanifest">
 <link rel="stylesheet" href="studio-guide.css">
+<link rel="stylesheet" href="studio-aurora.css">
 <script src="studio-guide.js" defer></script>
 </head>
-<body>
+<body class="aurora-guide" data-step="0">
 <header class="top">
-<a class="brand" href="studio-guide.html" aria-label="Studio, accueil">studio<span>.</span></a>
-<span class="top-caption">CRÉATION GUIDÉE</span>
-<a class="top-link" href="studio.html?view=projects">Mes projets <span aria-hidden="true">↗</span></a>
+<a class="brand" href="studio-guide.html" aria-label="Studio, accueil">Studio<span>.</span></a>
+<span class="top-caption">CRÉEZ SANS LIMITES</span>
+<a class="top-link" href="studio.html?view=projects">Mes créations <span aria-hidden="true">↗</span></a>
 </header>
 <main class="shell">
 <div class="progress-top">
 <span id="phase-label" aria-live="polite" aria-atomic="true">Votre contenu</span>
-<span id="step-count" aria-live="polite" aria-atomic="true">01 / 06</span>
+<span id="step-count">01 / 06</span>
 </div>
 <div class="progress-track" role="progressbar" aria-label="Progression du parcours" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div>
 <div class="panel">
 <section id="content-step" aria-labelledby="content-title">
-<p class="eyebrow">01 — LA MATIÈRE PREMIÈRE</p>
-<h1 id="content-title">Qu'avez-vous envie de raconter ?</h1>
-<p class="description">Dictez ou écrivez votre contenu tel qu'il vous vient. Studio vous demandera ensuite comment le présenter.</p>
-<label for="source-content" class="field-label">Votre texte, vos idées ou votre histoire</label>
-<textarea id="source-content" rows="8" maxlength="16000" placeholder="Exemple : Les agents IA changent la manière de travailler. Ils peuvent exécuter des tâches, mais l'humain doit garder la décision finale."></textarea>
-<div class="content-tools">
-  <button type="button" class="tool-button" id="mic-start" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"></path></svg><span>Dicter mon contenu</span></button>
-  <button type="button" class="tool-button" id="mic-stop" hidden>Terminer la dictée</button>
-  <span id="char-count">0 caractère</span>
-</div>
-<p class="notice" id="voice-notice" role="status" aria-live="polite">La dictée dépend du navigateur et peut utiliser un service de reconnaissance en ligne.</p>
+ <div class="aurora-hero">
+  <p class="eyebrow">LE STUDIO CRÉATIF, DANS VOTRE POCHE</p>
+  <h1 id="content-title">Transformez vos idées en <em>créations qui marquent.</em></h1>
+  <p class="description">Racontez votre idée. Quelques choix simples feront le reste.</p>
+  <div class="aurora-art" aria-hidden="true">
+   <svg class="ribbon ribbon-a" viewBox="0 0 640 164" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="wave-a" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f2bc8f"/><stop offset=".48" stop-color="#b783e7"/><stop offset="1" stop-color="#6140af"/></linearGradient>
+      <linearGradient id="wave-b" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#e99c7e"/><stop offset=".5" stop-color="#b3a5f2"/><stop offset="1" stop-color="#d5a5f0"/></linearGradient>
+    </defs>
+    <path d="M-20 110C105-20 165 205 302 72S490 9 660 119" stroke="url(#wave-a)" stroke-width="2.1" fill="none" opacity=".8"/>
+    <path d="M-20 121C110-13 174 194 304 83S494 21 660 132" stroke="url(#wave-b)" stroke-width="1.1" fill="none" opacity=".6"/>
+    <path d="M-20 131C115 0 182 181 304 94S499 38 660 140" stroke="url(#wave-a)" stroke-width="1" fill="none" opacity=".4"/>
+    <path d="M-20 96C94-27 160 216 300 58S491-2 660 105" stroke="url(#wave-b)" stroke-width="1" fill="none" opacity=".4"/>
+   </svg>
+   <div class="aurora-art-center"></div>
+  </div>
+  <button type="button" class="voice-orb" id="mic-start" aria-pressed="false" aria-describedby="voice-notice" title="Dicter mon contenu">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"></path></svg>
+   <span class="sr-only">Commencer la dictée</span>
+  </button>
+  <button type="button" id="mic-stop" class="voice-stop" hidden>Terminer la dictée</button>
+  <p class="voice-hint" id="voice-label">Touchez pour dicter votre contenu</p>
+ </div>
+ <div class="idea-composer">
+  <label for="source-content" class="field-label">Ou écrivez votre idée</label>
+  <textarea id="source-content" rows="4" maxlength="16000" placeholder="Par exemple : je veux expliquer les agents IA, leurs avantages et pourquoi l'humain garde le contrôle."></textarea>
+  <div class="content-tools"><span id="char-count">0 caractère</span><span class="composer-hint">Vos mots restent les vôtres.</span></div>
+ </div>
+ <div class="quick-goals">
+  <p class="quick-label">Quel est votre objectif ? <span>Facultatif</span></p>
+  <div class="quick-goals-grid" role="group" aria-label="Objectif rapide">
+   <button type="button" data-quick-goal="informer" aria-pressed="false"><span class="goal-icon">▤</span>Informer</button>
+   <button type="button" data-quick-goal="convaincre" aria-pressed="false"><span class="goal-icon">◎</span>Convaincre</button>
+   <button type="button" data-quick-goal="former" aria-pressed="false"><span class="goal-icon">◇</span>Former</button>
+   <button type="button" data-quick-goal="inspirer" aria-pressed="false"><span class="goal-icon">✦</span>Inspirer</button>
+  </div>
+ </div>
+ <p class="notice" id="voice-notice" role="status" aria-live="polite">La dictée dépend du navigateur et peut utiliser un service vocal en ligne.</p>
 </section>
 <section id="question-step" aria-labelledby="question-title" hidden>
-<p class="eyebrow" id="question-eyebrow">LE CONTEXTE</p>
-<h1 id="question-title"></h1>
-<p class="description" id="question-description"></p>
-<div id="choices" class="choices" role="group" aria-labelledby="question-title"></div>
-<div class="custom-wrap">
-<button type="button" id="custom-toggle" class="custom-toggle" aria-expanded="false">Préciser ma réponse <span aria-hidden="true">+</span></button>
-<div id="custom-panel" hidden>
-<label for="custom-answer" class="field-label">Votre réponse</label>
-<input id="custom-answer" maxlength="100" autocomplete="off" placeholder="Écrivez votre précision...">
-</div>
-</div>
+ <p class="eyebrow" id="question-eyebrow">LE CONTEXTE</p>
+ <h1 id="question-title"></h1>
+ <p class="description" id="question-description"></p>
+ <div id="choices" class="choices" role="group" aria-labelledby="question-title"></div>
+ <div class="custom-wrap">
+  <button type="button" id="custom-toggle" class="custom-toggle" aria-expanded="false">Préciser ma réponse <span aria-hidden="true">+</span></button>
+  <div id="custom-panel" hidden><label for="custom-answer" class="field-label">Votre réponse</label><input id="custom-answer" maxlength="100" autocomplete="off" placeholder="Votre précision..."></div>
+ </div>
 </section>
 <section id="review-step" aria-labelledby="review-title" hidden>
-<p class="eyebrow">PRÊT POUR LA CRÉATION</p>
-<h1 id="review-title">Studio a les éléments essentiels.</h1>
-<p class="description">Voici vos choix. Vous pouvez encore les modifier, ou laisser Studio interpréter les réponses laissées vides.</p>
-<div class="review">
-<div class="review-source"><span>Votre contenu</span><p id="review-content"></p><button type="button" data-edit-step="0">Modifier</button></div>
-<div id="review-answers"></div>
-</div>
-<p class="notice">Les compositions sont calculées localement. Aucun appel IA payant n'est effectué. Les créations restent éditables.</p>
+ <p class="eyebrow">VOTRE BRIEF EST PRÊT</p>
+ <h1 id="review-title">À vous la <em>création.</em></h1>
+ <p class="description">Tout est prêt. Vérifiez vos choix et découvrez trois directions graphiques.</p>
+ <div class="review">
+  <div class="review-source"><span>Votre contenu</span><p id="review-content"></p><button type="button" data-edit-step="0">Modifier</button></div>
+  <div id="review-answers"></div>
+ </div>
+ <p class="notice">Génération graphique locale, sans appel API payant. Les textes et les éléments restent modifiables.</p>
 </section>
-<div id="error" class="error" role="alert" hidden></div><button id="backup-draft" class="backup-button" type="button" hidden>Télécharger mon contenu et mes choix (.json)</button>
+<div id="error" class="error" role="alert" hidden></div>
+<button id="backup-draft" class="backup-button" type="button" hidden>Télécharger une copie de mon brief (.json)</button>
 </div>
 <footer class="actions">
 <button type="button" id="back" class="btn-back" hidden>Retour</button>
 <button type="button" id="skip" class="btn-skip" hidden>Passer</button>
 <button type="button" id="next" class="btn-primary">Continuer <span aria-hidden="true">→</span></button>
 </footer>
+<nav class="aurora-bottom-nav" aria-label="Navigation principale">
+ <button type="button" id="nav-create" class="active" aria-current="page"><span class="nav-symbol" aria-hidden="true">⌂</span>Créer</button>
+ <a href="studio.html?view=projects"><span class="nav-symbol" aria-hidden="true">▱</span>Mes créations</a>
+ <button type="button" id="nav-inspire"><span class="nav-symbol" aria-hidden="true">✧</span>Inspirations</button>
+</nav>
 </main>
+<dialog id="inspiration-dialog" class="inspiration-dialog" aria-labelledby="inspiration-title">
+ <div class="inspiration-heading"><p class="eyebrow">POUR COMMENCER</p><h2 id="inspiration-title">Une idée pour vous lancer.</h2><button type="button" id="inspiration-close" aria-label="Fermer">×</button></div>
+ <div class="inspiration-grid">
+  <button data-inspiration="ia" type="button"><span class="inspiration-art insp-ia" aria-hidden="true"></span><strong>Le futur du travail</strong><small>Expliquer les agents IA et la place de l'humain</small></button>
+  <button data-inspiration="impact" type="button"><span class="inspiration-art insp-impact" aria-hidden="true"></span><strong>Un message qui marque</strong><small>Créer un visuel LinkedIn percutant</small></button>
+  <button data-inspiration="science" type="button"><span class="inspiration-art insp-science" aria-hidden="true"></span><strong>Expliquer simplement</strong><small>Rendre une idée complexe accessible</small></button>
+  <button data-inspiration="story" type="button"><span class="inspiration-art insp-story" aria-hidden="true"></span><strong>Raconter une histoire</strong><small>Une mini-série en carrousel</small></button>
+ </div>
+</dialog>
 </body>
 </html>
