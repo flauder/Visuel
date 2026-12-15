@@ -1,8 +1,9 @@
 /* Studio Guide : cache de l'application, sans intervention dans les appels API. */
-const VERSION='studio-executif-guide-v1.2-fixes';
+const VERSION='studio-aurora-v3.0-mobile';
 const CORE=[
  './studio-guide.html',
  './studio-guide.css',
+ './studio-aurora.css',
  './studio-guide.js',
  './studio-guide-bridge.js',
  './studio.html',
