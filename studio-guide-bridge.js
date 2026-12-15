@@ -14,7 +14,7 @@
   if(!payload||payload.version!==1||typeof payload.content!=='string'||!payload.content.trim()||payload.content.length>16000)throw Error('invalid content');
   if(!payload.context||typeof payload.context!=='object')throw Error('invalid context');
   if(!Number.isFinite(payload.createdAt)||Date.now()-payload.createdAt>86_400_000)throw Error('expired');
- }catch{sessionStorage.removeItem(KEY);return}
+ }catch{try{sessionStorage.removeItem(KEY)}catch{}return}
  const allowed={
   audience:new Set(['public','clients','professionnels','equipe']),
   goal:new Set(['informer','convaincre','inspirer','former']),
