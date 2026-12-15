@@ -97,6 +97,7 @@ async function openSavedProject(p){
   await save(false,true);
   const d=normalizeDoc(p);d.id=p.id;d.active=clamp(Number(p.active)||0,0,d.pages.length-1);
   doc=d;selected=null;undoStack=[];redoStack=[];render();
+  try{localStorage.setItem('studio.v2.last',d.id)}catch{}
   status('Projet ouvert');document.dispatchEvent(new CustomEvent('studio:project-opened'));
  }catch(e){status('Changement annulé : sauvegarde du projet courant impossible. Exportez-le en JSON.')}
  finally{projectOpening=false;main.inert=false;header.inert=false}
