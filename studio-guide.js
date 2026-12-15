@@ -147,7 +147,7 @@
    context:{...state.answers}
   };
   try{sessionStorage.setItem(STORE_PENDING,JSON.stringify(payload));sessionStorage.removeItem(STORE_DRAFT);location.assign('./studio.html?guided=1')}
-  catch(e){error('Le navigateur ne permet pas de transmettre votre création. Vérifiez le stockage du navigateur.');isBusy=false;$('next').disabled=false}
+  catch(e){error('Le navigateur bloque la transmission entre les pages. Votre contenu est toujours présent : téléchargez une copie avant de quitter.');$('backup-draft').hidden=false;isBusy=false;$('next').disabled=false}
  }
  function toggleCustom(){
   const box=$('custom-panel');const show=box.hidden;
@@ -182,6 +182,13 @@
    r.start();
   }catch{recognition=null;$('mic-start').hidden=false;$('mic-stop').hidden=true;$('voice-notice').textContent='Impossible de démarrer la dictée. Vérifiez l’autorisation du micro.'}
  }
+ $('backup-draft').addEventListener('click',()=>{
+  const data={version:1,content:$('source-content').value,context:{...state.answers},exportedAt:new Date().toISOString()};
+  const file=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(file),a=document.createElement('a');
+  a.href=url;a.download='studio-brouillon.json';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+ });
  $('mic-start').addEventListener('click',beginVoice);
  $('mic-stop').addEventListener('click',stopVoice);
  $('next').addEventListener('click',()=>{if(recognition){afterVoice=next;stopVoice()}else next()});
