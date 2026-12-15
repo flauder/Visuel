@@ -29,7 +29,13 @@ self.addEventListener('install',event=>{
  event.waitUntil(caches.open(VERSION).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
- event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('studio-executif-')&&k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+ event.waitUntil((async()=>{
+  await caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('studio-executif-')&&k!==VERSION).map(k=>caches.delete(k))));
+  await self.clients.claim();
+  // Ressources de confort : un échec individuel n'empêche pas l'activation.
+  const cache=await caches.open(VERSION);
+  await Promise.allSettled(OPTIONAL.map(url=>cache.add(url)));
+ })());
 });
 async function onlineFirst(request){
  const cache=await caches.open(VERSION);
@@ -38,7 +44,7 @@ async function onlineFirst(request){
   if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
   return response;
  }catch{
-  return await cache.match(request)||Response.error();
+  return await cache.match(request,{ignoreSearch:true})||Response.error();
  }
 }
 async function cacheFirst(request){
