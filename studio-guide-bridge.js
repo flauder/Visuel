@@ -30,7 +30,7 @@
   format.value=formats[context.medium]||'auto';format.dispatchEvent(new Event('input',{bubbles:true}));
   style.value='auto';style.dispatchEvent(new Event('input',{bubbles:true}));
   window.STUDIO_GUIDE_CONTEXT=context;
-  sessionStorage.removeItem(KEY);
+  document.addEventListener('studio:proposals-ready',()=>{try{sessionStorage.removeItem(KEY)}catch{}},{once:true});
   create.click();
  }
  document.addEventListener('studio:ready',hydrate,{once:true});
