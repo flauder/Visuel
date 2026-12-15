@@ -46,7 +46,7 @@
  ];
  const TOTAL=QUESTIONS.length+2;
  const state={step:0,answers:{audience:'',goal:'',medium:'auto',mood:'auto'}};
- let isBusy=false,recognition=null,originalSpeech='',speechHadResult=false;
+ let isBusy=false,recognition=null,originalSpeech='',speechHadResult=false,afterVoice=null;
  function text(s){return String(s??'')}
  function labelFor(key,val){const match=OPTIONS[key].find(x=>x.id===val);return match?.label||(val||'Studio choisira')}
  function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,answers:state.answers,content:$('source-content').value}))}catch{}}
@@ -54,6 +54,19 @@
  function error(message){$('error').textContent=message;$('error').hidden=!message}
  function updateContent(){const n=$('source-content').value.length;$('char-count').textContent=n+' caractère'+(n>1?'s':'');saveDraft()}
  function activeQuestion(){return QUESTIONS[state.step-1]||null}
+ function persistCustom(){
+  const q=activeQuestion();if(!q||$('custom-panel').hidden)return;
+  const raw=$('custom-answer').value.trim().slice(0,100);
+  if(raw)state.answers[q.id]=raw;
+  else if(!OPTIONS[q.id].some(x=>x.id===state.answers[q.id]))state.answers[q.id]='';
+  saveDraft();
+ }
+ function move(step){persistCustom();state.step=Math.max(0,Math.min(TOTAL-1,step));render()}
+ function focusStep(){
+  const target=state.step===0?$('content-title'):state.step===TOTAL-1?$('review-title'):$('question-title');
+  if(!target)return;target.setAttribute('tabindex','-1');target.focus({preventScroll:true});
+ }
+ 
  function orderedOptions(key){
   const values=OPTIONS[key];
   // Deterministic, contextual ordering; all options remain available.
@@ -83,17 +96,17 @@
   }
  }
  function renderReview(){
-  $('review-content').textContent=$('source-content').value.trim().slice(0,500)+( $('source-content').value.trim().length>500?'…':'');
+  $('review-content').textContent=$('source-content').value.trim();
   const root=$('review-answers');root.replaceChildren();
   const names={audience:'Pour qui',goal:'Objectif',medium:'Format',mood:'Ambiance'};
   for(let i=0;i<QUESTIONS.length;i++){
    const q=QUESTIONS[i],row=document.createElement('div');row.className='review-row';
    const left=document.createElement('div');const a=document.createElement('span');a.textContent=names[q.id];const b=document.createElement('strong');b.textContent=labelFor(q.id,state.answers[q.id]);left.append(a,b);
-   const button=document.createElement('button');button.type='button';button.textContent='Modifier';button.addEventListener('click',()=>{state.step=i+1;render()});
+   const button=document.createElement('button');button.type='button';button.textContent='Modifier';button.addEventListener('click',()=>move(i+1));
    row.append(left,button);root.append(row);
   }
  }
- function render(){
+ function render(shouldFocus=true){
   const s=state.step,review=s===TOTAL-1,question=s>0&&!review;
   $('content-step').hidden=s!==0;
   $('question-step').hidden=!question;
@@ -107,7 +120,8 @@
   if(question)renderQuestion();
   if(review)renderReview();
   error('');updateContent();
-  if(window.scrollY>100)window.scrollTo({top:0,behavior:'instant'});
+  if(window.scrollY>100)window.scrollTo({top:0,behavior:'auto'});
+  if(shouldFocus)focusStep();
  }
  function validateContent(){
   const value=$('source-content').value.trim();if(!value){error('Ajoutez votre contenu avant de continuer.');$('source-content').focus();return false}
@@ -117,17 +131,12 @@
  function next(){
   if(isBusy)return;
   if(state.step===0&&!validateContent())return;
-  const q=activeQuestion();
-  const custom=$('custom-panel');
-  if(q&&!custom.hidden){
-   const value=$('custom-answer').value.trim();if(value){state.answers[q.id]=value.slice(0,100)}
-   else if(!OPTIONS[q.id].some(x=>x.id===state.answers[q.id]))state.answers[q.id]='';
-  }
+  persistCustom();
   if(state.step===TOTAL-1){submit();return}
   state.step++;render()
  }
- function prev(){if(isBusy||state.step===0)return;state.step--;render()}
- function skip(){if(isBusy||!activeQuestion())return;state.answers[activeQuestion().id]='';state.step++;render()}
+ function prev(){if(isBusy||state.step===0)return;move(state.step-1)}
+ function skip(){if(isBusy||!activeQuestion())return;state.answers[activeQuestion().id]='';$('custom-panel').hidden=true;$('custom-answer').value='';state.step++;render()}
  function submit(){
   if(!validateContent())return;
   isBusy=true;$('next').disabled=true;
@@ -141,12 +150,17 @@
   catch(e){error('Le navigateur ne permet pas de transmettre votre création. Vérifiez le stockage du navigateur.');isBusy=false;$('next').disabled=false}
  }
  function toggleCustom(){
-  const box=$('custom-panel');const show=box.hidden;box.hidden=!show;$('custom-toggle').setAttribute('aria-expanded',String(show));if(show)$('custom-answer').focus()
+  const box=$('custom-panel');const show=box.hidden;
+  if(!show)persistCustom();
+  box.hidden=!show;$('custom-toggle').setAttribute('aria-expanded',String(show));
+  if(show)$('custom-answer').focus()
  }
  // Voice is an optional browser capability. No audio is sent to Studio's backend.
  function stopVoice(){if(recognition){try{recognition.stop()}catch{}}}
  function beginVoice(){
   if(recognition)return;
+  if(!window.isSecureContext){$('voice-notice').textContent='La dictée requiert une connexion HTTPS ou localhost.';return}
+  if(navigator.onLine===false){$('voice-notice').textContent='Vous êtes hors ligne. La reconnaissance vocale peut nécessiter Internet. Vous pouvez écrire votre contenu.';return}
   const API=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!API){$('voice-notice').textContent='Dictée indisponible sur ce navigateur. Saisissez votre contenu au clavier.';return}
   try{
@@ -155,23 +169,34 @@
    $('mic-start').setAttribute('aria-pressed','true');$('mic-start').hidden=true;$('mic-stop').hidden=false;
    $('voice-notice').textContent='Dictée en cours. Terminer lorsque vous avez fini.';
    r.onresult=event=>{
-    let transcript='';for(let i=0;i<event.results.length;i++){transcript+=text(event.results[i][0]?.transcript)}speechHadResult=!!transcript.trim();
+    // event.results contient les segments finaux ET provisoires de la session.
+    // On reconstruit le transcript une fois à chaque événement.
+    const segments=[];for(let i=0;i<event.results.length;i++){const value=text(event.results[i][0]?.transcript).trim();if(value)segments.push(value)}
+    const transcript=segments.join(' ');speechHadResult=!!transcript;
     const prefix=originalSpeech?originalSpeech+'\n':'';
     $('source-content').value=(prefix+transcript).slice(0,MAX_CONTENT);updateContent();
    };
    r.onerror=e=>{$('voice-notice').textContent='Dictée interrompue : '+(e.error||'erreur du navigateur')+'. Votre texte reste modifiable.'};
-   r.onend=()=>{if(recognition!==r)return;recognition=null;$('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');$('mic-stop').hidden=true;if(speechHadResult)$('voice-notice').textContent='Dictée ajoutée au contenu. Relisez avant de continuer.';updateContent()};
+   r.onend=()=>{if(recognition!==r)return;recognition=null;$('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');$('mic-stop').hidden=true;if(speechHadResult)$('voice-notice').textContent='Dictée ajoutée au contenu. Relisez avant de continuer.';updateContent();
+    const continuation=afterVoice;afterVoice=null;if(typeof continuation==='function')continuation()};
    r.start();
   }catch{recognition=null;$('mic-start').hidden=false;$('mic-stop').hidden=true;$('voice-notice').textContent='Impossible de démarrer la dictée. Vérifiez l’autorisation du micro.'}
  }
  $('mic-start').addEventListener('click',beginVoice);
  $('mic-stop').addEventListener('click',stopVoice);
- $('next').addEventListener('click',()=>{stopVoice();next()});
+ $('next').addEventListener('click',()=>{if(recognition){afterVoice=next;stopVoice()}else next()});
  $('back').addEventListener('click',prev);
  $('skip').addEventListener('click',skip);
  $('custom-toggle').addEventListener('click',toggleCustom);
+ $('custom-answer').addEventListener('input',persistCustom);
  $('custom-answer').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();next()}});
  $('source-content').addEventListener('input',updateContent);
  document.querySelectorAll('[data-edit-step]').forEach(b=>b.addEventListener('click',()=>{state.step=Number(b.dataset.editStep);render()}));
- restoreDraft();render();
+ restoreDraft();render(false);
+ if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+ if(window.visualViewport){
+  const adjust=()=>{const v=window.visualViewport;document.documentElement.style.setProperty('--keyboard-lift',Math.max(0,window.innerHeight-v.height-v.offsetTop)+'px')};
+  window.visualViewport.addEventListener('resize',adjust);window.visualViewport.addEventListener('scroll',adjust);adjust();
+ }
+ 
 })();
