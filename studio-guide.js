@@ -160,7 +160,7 @@
  function beginVoice(){
   if(recognition)return;
   if(!window.isSecureContext){$('voice-notice').textContent='La dictée requiert une connexion HTTPS ou localhost.';return}
-  if(navigator.onLine===false){$('voice-notice').textContent='Vous êtes hors ligne. La reconnaissance vocale peut nécessiter Internet. Vous pouvez écrire votre contenu.';return}
+  if(navigator.onLine===false)$('voice-notice').textContent='Vous êtes hors ligne. La dictée ne fonctionnera que si votre navigateur prend en charge la reconnaissance locale.';
   const API=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!API){$('voice-notice').textContent='Dictée indisponible sur ce navigateur. Saisissez votre contenu au clavier.';return}
   try{
@@ -169,6 +169,7 @@
    $('mic-start').setAttribute('aria-pressed','true');$('mic-start').hidden=true;$('mic-stop').hidden=false;
    $('voice-notice').textContent='Dictée en cours. Terminer lorsque vous avez fini.';
    r.onresult=event=>{
+    if(recognition!==r)return;
     // event.results contient les segments finaux ET provisoires de la session.
     // On reconstruit le transcript une fois à chaque événement.
     const segments=[];for(let i=0;i<event.results.length;i++){const value=text(event.results[i][0]?.transcript).trim();if(value)segments.push(value)}
@@ -176,7 +177,7 @@
     const prefix=originalSpeech?originalSpeech+'\n':'';
     $('source-content').value=(prefix+transcript).slice(0,MAX_CONTENT);updateContent();
    };
-   r.onerror=e=>{$('voice-notice').textContent='Dictée interrompue : '+(e.error||'erreur du navigateur')+'. Votre texte reste modifiable.'};
+   r.onerror=e=>{if(recognition!==r)return;$('voice-notice').textContent='Dictée interrompue : '+(e.error||'erreur du navigateur')+'. Votre texte reste modifiable.'};
    r.onend=()=>{if(recognition!==r)return;recognition=null;$('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');$('mic-stop').hidden=true;if(speechHadResult)$('voice-notice').textContent='Dictée ajoutée au contenu. Relisez avant de continuer.';updateContent();
     const continuation=afterVoice;afterVoice=null;if(typeof continuation==='function')continuation()};
    r.start();
@@ -197,7 +198,16 @@
  $('custom-toggle').addEventListener('click',toggleCustom);
  $('custom-answer').addEventListener('input',persistCustom);
  $('custom-answer').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();next()}});
- $('source-content').addEventListener('input',updateContent);
+ $('source-content').addEventListener('input',()=>{
+  if(recognition){
+   const r=recognition;recognition=null;afterVoice=null;
+   try{r.abort()}catch{}
+   $('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');
+   $('mic-stop').hidden=true;
+   $('voice-notice').textContent='Dictée arrêtée : vos modifications manuelles sont conservées.';
+  }
+  updateContent()
+ });
  document.querySelectorAll('[data-edit-step]').forEach(b=>b.addEventListener('click',()=>{state.step=Number(b.dataset.editStep);render()}));
  restoreDraft();render(false);
  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{});
