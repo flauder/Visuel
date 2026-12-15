@@ -31,18 +31,20 @@
    {id:'a4',label:'Document A4',desc:'Pour imprimer'}
   ],
   mood:[
-   {id:'auto',label:'Studio choisit',desc:'Trois ambiances différentes'},
-   {id:'premium',label:'Élégant',desc:'Sobre et premium'},
-   {id:'impact',label:'Audacieux',desc:'Un contraste fort'},
-   {id:'warm',label:'Chaleureux',desc:'Proche et humain'},
-   {id:'future',label:'Futuriste',desc:'Créatif et technologique'}
+   {id:'auto',label:'Surprenez-moi',desc:'Trois univers différents'},
+   {id:'premium',label:'Élégant',desc:'Une signature raffinée'},
+   {id:'modern',label:'Moderne',desc:'Architecture et précision'},
+   {id:'impact',label:'Impactant',desc:'Un parti pris affirmé'},
+   {id:'minimal',label:'Minimaliste',desc:'La force du silence'},
+   {id:'future',label:'Futuriste',desc:'Un regard vers demain'},
+   {id:'nature',label:'Naturel',desc:'Matière et équilibre'}
   ]
  };
  const QUESTIONS=[
-  {id:'audience',title:'À qui s’adresse votre création ?',subtitle:'Le même message ne se présente pas de la même façon selon le public.',eyebrow:'LE PUBLIC'},
-  {id:'goal',title:'Que doit-elle provoquer ?',subtitle:'Studio adaptera la hiérarchie et la mise en scène à cet objectif.',eyebrow:'VOTRE INTENTION'},
-  {id:'medium',title:'Où allez-vous la montrer ?',subtitle:'Vous pouvez laisser Studio choisir le format le plus adapté.',eyebrow:'LA MISE EN FORME'},
-  {id:'mood',title:'Quelle impression souhaitez-vous laisser ?',subtitle:'Une préférence suffit. Studio proposera plusieurs interprétations.',eyebrow:'L’UNIVERS VISUEL'}
+  {id:'audience',title:'À qui voulez-vous parler ?',subtitle:'Studio adaptera la façon de présenter votre message.',eyebrow:'VOTRE PUBLIC'},
+  {id:'goal',title:'Quel effet recherchez-vous ?',subtitle:'Une intention suffit pour orienter la composition.',eyebrow:'VOTRE OBJECTIF'},
+  {id:'medium',title:'Quel format imaginez-vous ?',subtitle:'Un visuel seul, plusieurs pages ou une présentation ? Vous pouvez laisser Studio décider.',eyebrow:'VOTRE FORMAT'},
+  {id:'mood',title:'Quelle ambiance vous ressemble ?',subtitle:'Touchez un univers. Il influencera vos trois propositions.',eyebrow:'LA DIRECTION ARTISTIQUE'}
  ];
  const TOTAL=QUESTIONS.length+2;
  const state={step:0,answers:{audience:'',goal:'',medium:'auto',mood:'auto'}};
@@ -83,11 +85,24 @@
   $('question-eyebrow').textContent=q.eyebrow;
   $('question-title').textContent=q.title;
   $('question-description').textContent=q.subtitle;
-  const root=$('choices');root.replaceChildren();
+  const root=$('choices');root.replaceChildren();root.dataset.kind=q.id;
+  const symbols={
+   public:'◎',clients:'✦',professionnels:'◇',equipe:'▦',
+   informer:'▤',convaincre:'◎',inspirer:'✦',former:'◇',
+   auto:'✧',linkedin:'▧',carrousel:'▤',presentation:'▭',
+   story:'▯',affiche:'▣',a4:'▰'
+  };
   for(const entry of orderedOptions(q.id)){
    const b=document.createElement('button');b.type='button';b.className='choice';b.dataset.value=entry.id;b.setAttribute('aria-pressed',String(state.answers[q.id]===entry.id));
+   if(q.id==='mood'){
+    const visual=document.createElement('span');visual.className='choice-visual choice-visual--'+entry.id;visual.setAttribute('aria-hidden','true');
+    const detail=document.createElement('span');detail.className='visual-detail';visual.append(detail);b.append(visual);
+   }else{
+    const icon=document.createElement('span');icon.className='choice-icon';icon.setAttribute('aria-hidden','true');icon.textContent=symbols[entry.id]||'✧';b.append(icon);
+   }
+   const body=document.createElement('span');body.className='choice-body';
    const a=document.createElement('span');a.className='choice-title';a.textContent=entry.label;
-   const d=document.createElement('span');d.className='choice-desc';d.textContent=entry.desc;b.append(a,d);
+   const d=document.createElement('span');d.className='choice-desc';d.textContent=entry.desc;body.append(a,d);b.append(body);
    b.addEventListener('click',()=>{if(isBusy)return;state.answers[q.id]=entry.id;$('custom-panel').hidden=true;$('custom-answer').value='';saveDraft();next()});root.append(b);
   }
   $('custom-toggle').setAttribute('aria-expanded','false');$('custom-panel').hidden=true;$('custom-answer').value='';
@@ -108,6 +123,8 @@
  }
  function render(shouldFocus=true){
   const s=state.step,review=s===TOTAL-1,question=s>0&&!review;
+  if(document.body?.dataset)document.body.dataset.step=String(s);
+  document.querySelectorAll('[data-quick-goal]').forEach(b=>b.setAttribute('aria-pressed',String(state.answers.goal===b.dataset.quickGoal)));
   $('content-step').hidden=s!==0;
   $('question-step').hidden=!question;
   $('review-step').hidden=!review;
@@ -158,7 +175,7 @@
  // Voice is an optional browser capability. No audio is sent to Studio's backend.
  function stopVoice(){if(recognition){try{recognition.stop()}catch{}}}
  function beginVoice(){
-  if(recognition)return;
+  if(recognition){stopVoice();return}
   if(!window.isSecureContext){$('voice-notice').textContent='La dictée requiert une connexion HTTPS ou localhost.';return}
   if(navigator.onLine===false)$('voice-notice').textContent='Vous êtes hors ligne. La dictée ne fonctionnera que si votre navigateur prend en charge la reconnaissance locale.';
   const API=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -166,8 +183,9 @@
   try{
    const r=new API();recognition=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;
    originalSpeech=$('source-content').value.trim();speechHadResult=false;
-   $('mic-start').setAttribute('aria-pressed','true');$('mic-start').hidden=true;$('mic-stop').hidden=false;
-   $('voice-notice').textContent='Dictée en cours. Terminer lorsque vous avez fini.';
+   $('mic-start').setAttribute('aria-pressed','true');$('mic-start').hidden=false;$('mic-stop').hidden=false;
+   $('voice-label').textContent='Je vous écoute…';
+   $('voice-notice').textContent='Dictée en cours. Terminez lorsque vous avez fini.';
    r.onresult=event=>{
     if(recognition!==r)return;
     // event.results contient les segments finaux ET provisoires de la session.
@@ -178,10 +196,10 @@
     $('source-content').value=(prefix+transcript).slice(0,MAX_CONTENT);updateContent();
    };
    r.onerror=e=>{if(recognition!==r)return;$('voice-notice').textContent='Dictée interrompue : '+(e.error||'erreur du navigateur')+'. Votre texte reste modifiable.'};
-   r.onend=()=>{if(recognition!==r)return;recognition=null;$('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');$('mic-stop').hidden=true;if(speechHadResult)$('voice-notice').textContent='Dictée ajoutée au contenu. Relisez avant de continuer.';updateContent();
+   r.onend=()=>{if(recognition!==r)return;recognition=null;$('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');$('mic-stop').hidden=true;$('voice-label').textContent='Touchez pour dicter votre contenu';if(speechHadResult)$('voice-notice').textContent='Dictée ajoutée au contenu. Relisez avant de continuer.';updateContent();
     const continuation=afterVoice;afterVoice=null;if(typeof continuation==='function')continuation()};
    r.start();
-  }catch{recognition=null;$('mic-start').hidden=false;$('mic-stop').hidden=true;$('voice-notice').textContent='Impossible de démarrer la dictée. Vérifiez l’autorisation du micro.'}
+  }catch{recognition=null;$('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');$('mic-stop').hidden=true;$('voice-label').textContent='Touchez pour dicter votre contenu';$('voice-notice').textContent='Impossible de démarrer la dictée. Vérifiez l’autorisation du micro.'}
  }
  $('backup-draft').addEventListener('click',()=>{
   const data={version:1,content:$('source-content').value,context:{...state.answers},exportedAt:new Date().toISOString()};
@@ -203,16 +221,43 @@
    const r=recognition;recognition=null;afterVoice=null;
    try{r.abort()}catch{}
    $('mic-start').hidden=false;$('mic-start').setAttribute('aria-pressed','false');
-   $('mic-stop').hidden=true;
+   $('mic-stop').hidden=true;$('voice-label').textContent='Touchez pour dicter votre contenu';
    $('voice-notice').textContent='Dictée arrêtée : vos modifications manuelles sont conservées.';
   }
   updateContent()
  });
+
  document.querySelectorAll('[data-edit-step]').forEach(b=>b.addEventListener('click',()=>{state.step=Number(b.dataset.editStep);render()}));
+ document.querySelectorAll('[data-quick-goal]').forEach(b=>b.addEventListener('click',()=>{
+  const goal=b.dataset.quickGoal;
+  state.answers.goal=state.answers.goal===goal?'':goal;
+  saveDraft();
+  document.querySelectorAll('[data-quick-goal]').forEach(chip=>chip.setAttribute('aria-pressed',String(state.answers.goal===chip.dataset.quickGoal)));
+ }));
+ const inspiration=$('inspiration-dialog');
+ const samples={
+  ia:'Les agents IA transforment le travail.\nIls comprennent des objectifs et peuvent agir dans les outils.\nL’humain garde le contrôle et valide les décisions.',
+  impact:'L’avenir ne se regarde pas, il se construit.\nUn message clair.\nUne nouvelle manière de passer à l’action.',
+  science:'Comment fonctionne une intelligence artificielle ?\nElle analyse des informations.\nElle propose des réponses.\nSes résultats doivent être vérifiés.',
+  story:'Le futur du travail en quatre idées.\nComprendre les outils.\nChoisir ce que l’on délègue.\nGarder la responsabilité humaine.\nMesurer les résultats.'
+ };
+ $('nav-create').addEventListener('click',()=>move(0));
+ $('nav-inspire').addEventListener('click',()=>inspiration.showModal());
+ $('inspiration-close').addEventListener('click',()=>inspiration.close());
+ document.querySelectorAll('[data-inspiration]').forEach(b=>b.addEventListener('click',()=>{
+  const chosen=samples[b.dataset.inspiration];if(!chosen)return;
+  if($('source-content').value.trim()&&!confirm('Remplacer votre idée actuelle par cet exemple ?'))return;
+  $('source-content').value=chosen;state.step=0;updateContent();render();
+  inspiration.close();$('source-content').focus();
+ }));
+ inspiration.addEventListener('click',e=>{if(e.target===inspiration)inspiration.close()});
+
  restoreDraft();render(false);
  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{});
  if(window.visualViewport){
-  const adjust=()=>{const v=window.visualViewport;document.documentElement.style.setProperty('--keyboard-lift',Math.max(0,window.innerHeight-v.height-v.offsetTop)+'px')};
+  const adjust=()=>{const v=window.visualViewport,lift=Math.max(0,window.innerHeight-v.height-v.offsetTop);
+   document.documentElement.style.setProperty('--keyboard-lift',lift+'px');
+   document.documentElement.classList.toggle('keyboard-open',lift>95)};
   window.visualViewport.addEventListener('resize',adjust);window.visualViewport.addEventListener('scroll',adjust);adjust();
  }
  
