@@ -248,7 +248,7 @@
  document.querySelectorAll('[data-inspiration]').forEach(b=>b.addEventListener('click',()=>{
   const chosen=samples[b.dataset.inspiration];if(!chosen)return;
   if($('source-content').value.trim()&&!confirm('Remplacer votre idée actuelle par cet exemple ?'))return;
-  $('source-content').value=chosen;state.step=0;updateContent();render();
+  $('source-content').value=chosen;state.step=0;state.quickGoal=false;state.answers={audience:'',goal:'',medium:'auto',mood:'auto'};updateContent();render();
   inspiration.close();$('source-content').focus();
  }));
  inspiration.addEventListener('click',e=>{if(e.target===inspiration)inspiration.close()});
