@@ -23,7 +23,22 @@ function readAll(db,store){return new Promise((resolve,reject)=>{const r=db.tran
 function storeImage(src){if(!safeImage(src))throw Error('Image non autorisée');for(const [id,value] of images)if(value===src)return id;const id=uid();images.set(id,src);return id}
 function imageSource(o){return images.get(o.assetId)||''}
 function writeProject(snapshot){return database().then(db=>new Promise((resolve,reject)=>{const tx=db.transaction(['projects','assets'],'readwrite');const a=tx.objectStore('assets');for(const id of new Set(snapshot.pages.flatMap(p=>p.objects.filter(o=>o.type==='image').map(o=>o.assetId)))){const src=images.get(id);if(src)a.put({id,src})}tx.objectStore('projects').put(snapshot);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Transaction annulée'))}))}
-function save(notify=true){const snapshot=clone(doc);projectCache=[snapshot,...projectCache.filter(p=>p.id!==snapshot.id)];renderProjects();writeQueue=writeQueue.catch(()=>{}).then(()=>writeProject(snapshot)).then(()=>{try{localStorage.setItem('studio.v2.last',snapshot.id)}catch{}if(notify)status('Projet enregistré')}).catch(()=>status('Sauvegarde IndexedDB impossible : exportez le JSON'));return writeQueue}
+function save(notify=true,strict=false){
+ clearTimeout(saveTimer);
+ const snapshot=clone(doc);
+ projectCache=[snapshot,...projectCache.filter(p=>p.id!==snapshot.id)];
+ renderProjects();
+ // Serialiser la file et laisser les opérations critiques connaître l'échec réel.
+ const pending=writeQueue.catch(()=>{}).then(()=>writeProject(snapshot)).then(()=>{
+  try{localStorage.setItem('studio.v2.last',snapshot.id)}catch{}
+  if(notify)status('Projet enregistré');
+ }).catch(err=>{
+  status('Sauvegarde impossible : exportez le projet en JSON');
+  if(strict)throw err;
+ });
+ writeQueue=pending.catch(()=>{});
+ return pending;
+}
 async function deleteProject(id){await writeQueue;const db=await database();await new Promise((resolve,reject)=>{const tx=db.transaction('projects','readwrite');tx.objectStore('projects').delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});projectCache=projectCache.filter(p=>p.id!==id);renderProjects()}
 function undo(){if(!undoStack.length)return;redoStack.push(clone(doc));doc=undoStack.pop();selected=null;changed()}
 function redo(){if(!redoStack.length)return;undoStack.push(clone(doc));doc=redoStack.pop();selected=null;changed()}
@@ -72,7 +87,31 @@ function applyPage(p){mutate(()=>{doc.pages[doc.active]=clone(p);selected=null})
 function preview(parent,p,label){const b=button('',()=>applyPage(p),'concept'),s=svg('svg',{viewBox:'0 0 '+p.w+' '+p.h});draw(p,s);b.append(s,el('strong',{},label));parent.append(b)}
 function createConcepts(){const brief=$('brief').value;if(!brief.trim()){status('Ajoutez un brief');$('brief').focus();return}const [w,h]=$('format').value.split(',').map(Number),root=$('concept-list');root.replaceChildren();[0,1,2].forEach(i=>preview(root,concept(brief,palettes[i],i,w,h),palettes[i].name));status('3 compositions locales prêtes')}
 function renderTemplates(){const r=$('templates');r.replaceChildren();palettes.forEach((p,i)=>preview(r,concept('Un message qui compte\nUne direction claire\nDes idées concrètes\nUn résultat mémorable',p,i%3,current().w,current().h),p.name))}
-function renderProjects(){const root=$('projects');root.replaceChildren();projects().forEach(p=>{const r=el('div',{class:'project'});r.append(button(p.name||'Sans titre',()=>{save(false);try{const d=normalizeDoc(p);d.id=p.id;d.active=clamp(Number(p.active)||0,0,d.pages.length-1);doc=d;selected=null;undoStack=[];redoStack=[];render();status('Projet ouvert');document.dispatchEvent(new CustomEvent('studio:project-opened'))}catch(e){status(e.message)}}),button('×',()=>{if(p.id===doc.id){status('Ouvrez un autre projet avant de supprimer celui-ci');return}if(!confirm('Supprimer ce projet ?'))return;deleteProject(p.id).catch(e=>status(e.message))}));root.append(r)})}
+let projectOpening=false;
+async function openSavedProject(p){
+ if(projectOpening||p.id===doc.id)return;
+ projectOpening=true;const main=document.querySelector('main'),header=document.querySelector('header');
+ main.inert=true;header.inert=true;
+ try{
+  // Flush pending debounce and all queued IndexedDB writes before changing doc.
+  await save(false,true);
+  const d=normalizeDoc(p);d.id=p.id;d.active=clamp(Number(p.active)||0,0,d.pages.length-1);
+  doc=d;selected=null;undoStack=[];redoStack=[];render();
+  status('Projet ouvert');document.dispatchEvent(new CustomEvent('studio:project-opened'));
+ }catch(e){status('Changement annulé : sauvegarde du projet courant impossible. Exportez-le en JSON.')}
+ finally{projectOpening=false;main.inert=false;header.inert=false}
+}
+function renderProjects(){
+ const root=$('projects');root.replaceChildren();
+ projects().forEach(p=>{
+  const r=el('div',{class:'project'});
+  r.append(
+   button(p.name||'Sans titre',()=>{openSavedProject(p).catch(e=>status(e.message))},''),
+   button('×',()=>{if(p.id===doc.id){status('Ouvrez un autre projet avant de supprimer celui-ci');return}if(!confirm('Supprimer ce projet ?'))return;deleteProject(p.id).catch(e=>status(e.message))})
+  );root.append(r);
+ })
+}
+
 function audit(){const p=current(),issues=[];for(const o of p.objects.filter(o=>!o.hidden)){if(o.x<0||o.y<0||o.x+o.w>p.w||o.y+o.h>p.h)issues.push('Calque hors page : '+o.type);if(o.type==='text'){if(lines(o).length*o.size*1.22>o.h+o.size*.22)issues.push('Texte trop haut : '+o.text.slice(0,32));if(o.size<Math.min(p.w,p.h)*.018)issues.push('Texte potentiellement trop petit');if(lines(o).some(t=>{measure.font=o.weight+' '+o.size+'px '+o.font;return measure.measureText(t).width>o.w+1}))issues.push('Mot plus large que son cadre')}}const root=$('audit-result');root.replaceChildren(el('strong',{},Math.max(0,100-issues.length*10)+' / 100 · contrôle géométrique'));issues.forEach(i=>root.append(el('p',{},i)));if(!issues.length)root.append(el('p',{},'Aucun débordement détecté. Vérifiez le contraste et la hiérarchie visuelle.'))}
 function command(){const c=$('command').value.trim().toLowerCase(),o=obj(),p=current();const hex=c.match(/#[0-9a-f]{6}\b/);if(c.includes('fond')&&hex)mutate(()=>p.bg=hex[0]);else if(c.includes('centrer')&&o&&!o.locked)mutate(()=>{o.x=(p.w-o.w)/2;o.y=(p.h-o.h)/2});else if(c.includes('couleur')&&hex&&o&&!o.locked)mutate(()=>o.fill=hex[0]);else if(c.includes('titre')&&c.includes('grand')){const t=p.objects.filter(x=>x.type==='text'&&!x.locked).sort((a,b)=>b.size-a.size)[0];if(t)mutate(()=>t.size=clamp(t.size*1.15,8,500))}else{status('Commande locale non reconnue : fond #hex, couleur #hex, centrer, titre plus grand');return}status('Modification appliquée');$('command').value=''}
 function download(blob,name){const u=URL.createObjectURL(blob),a=el('a',{href:u,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
@@ -85,9 +124,9 @@ async function exportFile(kind){await document.fonts.ready;const p=current(),nam
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('[data-panel]').forEach(x=>x.hidden=x.dataset.panel!==b.dataset.tab);if(b.dataset.tab==='templates')renderTemplates();if(b.dataset.tab==='projects')renderProjects()});
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
-$('add-text').onclick=()=>add('text');$('add-rect').onclick=()=>add('rect');$('delete').onclick=remove;$('duplicate').onclick=duplicate;$('raise').onclick=()=>reorder(1);$('lower').onclick=()=>reorder(-1);$('undo').onclick=undo;$('redo').onclick=redo;$('save').onclick=()=>save();$('name').onchange=()=>mutate(()=>doc.name=$('name').value.slice(0,120)||'Sans titre');$('concepts').onclick=createConcepts;$('audit').onclick=audit;$('apply-command').onclick=command;$('command').onkeydown=e=>{if(e.key==='Enter')command()};$('grid').onclick=()=>{grid=!grid;$('grid').setAttribute('aria-pressed',String(grid));render()};$('zoom').oninput=()=>{zoom=Number($('zoom').value)/100;$('zoom-label').textContent=$('zoom').value+'%';fit()};$('add-page').onclick=()=>mutate(()=>{if(doc.pages.length>=50)return;const p=current();doc.pages.push(page(p.w,p.h));doc.active=doc.pages.length-1;selected=null});$('duplicate-page').onclick=()=>mutate(()=>{if(doc.pages.length>=50)return;const p=clone(current());p.id=uid();p.objects.forEach(o=>o.id=uid());doc.pages.splice(doc.active+1,0,p);doc.active++;selected=null});$('delete-page').onclick=()=>{if(doc.pages.length>1&&confirm('Supprimer cette page ?'))mutate(()=>{doc.pages.splice(doc.active,1);doc.active=Math.max(0,doc.active-1);selected=null})};$('new').onclick=()=>{save(false);doc=fresh();selected=null;undoStack=[];redoStack=[];render();status('Nouveau projet');document.dispatchEvent(new CustomEvent('studio:project-opened'))};
+$('add-text').onclick=()=>add('text');$('add-rect').onclick=()=>add('rect');$('delete').onclick=remove;$('duplicate').onclick=duplicate;$('raise').onclick=()=>reorder(1);$('lower').onclick=()=>reorder(-1);$('undo').onclick=undo;$('redo').onclick=redo;$('save').onclick=()=>save();$('name').onchange=()=>mutate(()=>doc.name=$('name').value.slice(0,120)||'Sans titre');$('concepts').onclick=createConcepts;$('audit').onclick=audit;$('apply-command').onclick=command;$('command').onkeydown=e=>{if(e.key==='Enter')command()};$('grid').onclick=()=>{grid=!grid;$('grid').setAttribute('aria-pressed',String(grid));render()};$('zoom').oninput=()=>{zoom=Number($('zoom').value)/100;$('zoom-label').textContent=$('zoom').value+'%';fit()};$('add-page').onclick=()=>mutate(()=>{if(doc.pages.length>=50)return;const p=current();doc.pages.push(page(p.w,p.h));doc.active=doc.pages.length-1;selected=null});$('duplicate-page').onclick=()=>mutate(()=>{if(doc.pages.length>=50)return;const p=clone(current());p.id=uid();p.objects.forEach(o=>o.id=uid());doc.pages.splice(doc.active+1,0,p);doc.active++;selected=null});$('delete-page').onclick=()=>{if(doc.pages.length>1&&confirm('Supprimer cette page ?'))mutate(()=>{doc.pages.splice(doc.active,1);doc.active=Math.max(0,doc.active-1);selected=null})};$('new').onclick=async()=>{if(projectOpening)return;try{await save(false,true);doc=fresh();selected=null;undoStack=[];redoStack=[];render();status('Nouveau projet');document.dispatchEvent(new CustomEvent('studio:project-opened'))}catch{status('Nouveau projet annulé : sauvegarde impossible. Exportez le projet courant en JSON.')}};
 $('image').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>5500000)throw Error('Image trop lourde (5,5 Mo max)');const reader=new FileReader();reader.onload=()=>{if(safeImage(reader.result)){add('image',reader.result);document.dispatchEvent(new CustomEvent('studio:asset-added'))}else status('Format image refusé')};reader.readAsDataURL(f)}catch(err){status(err.message)}e.target.value=''};
-$('import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>20000000)throw Error('Projet trop volumineux');const d=normalizeDoc(JSON.parse(await f.text()));save(false);doc=d;selected=null;undoStack=[];redoStack=[];changed()}catch(err){status('Import : '+err.message)}e.target.value=''};
+$('import').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>20000000)throw Error('Projet trop volumineux');const d=normalizeDoc(JSON.parse(await f.text()));await save(false,true);doc=d;selected=null;undoStack=[];redoStack=[];changed()}catch(err){status('Import : '+err.message)}e.target.value=''};
 $('export').onclick=()=>{$('export-dialog').returnValue='cancel';$('export-dialog').showModal()};$('export-dialog').addEventListener('close',()=>exportFile($('export-dialog').returnValue).catch(e=>status(e.message)));
 document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea,select,[contenteditable]')||$('export-dialog').open)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'){e.preventDefault();duplicate()}else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();remove()}else if(e.key==='Escape')select(null)});
 window.addEventListener('resize',fit);if(typeof ResizeObserver!=='undefined')new ResizeObserver(fit).observe($('viewport'));window.addEventListener('pagehide',()=>save(false));
