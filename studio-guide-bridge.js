@@ -29,7 +29,7 @@
   brief.value=payload.content;brief.dispatchEvent(new Event('input',{bubbles:true}));
   format.value=formats[context.medium]||'auto';format.dispatchEvent(new Event('input',{bubbles:true}));
   style.value='auto';style.dispatchEvent(new Event('input',{bubbles:true}));
-  window.STUDIO_GUIDE_CONTEXT={...context,targetPages:Number.isInteger(payload.targetPages)?Math.max(0,Math.min(50,payload.targetPages)):0,angle:['auto','photo','compare','pillars','method'].includes(payload.angle)?payload.angle:'auto'};
+  window.STUDIO_GUIDE_CONTEXT={...context,targetPages:Number.isInteger(payload.targetPages)?Math.max(0,Math.min(50,payload.targetPages)):0,angle:['auto','photo','compare','pillars','method'].includes(payload.angle)?payload.angle:'auto',imageStyle:['photoreal','people','3d','graphic'].includes(payload.imageStyle)?payload.imageStyle:'photoreal'};
   window.STUDIO_GUIDE_AUTHOR=typeof payload.author==='string'?payload.author.trim().slice(0,90):'';
   const authorField=document.getElementById('cinema-author');if(authorField)authorField.value=window.STUDIO_GUIDE_AUTHOR;
   document.addEventListener('studio:proposals-ready',()=>{try{sessionStorage.removeItem(KEY)}catch{}},{once:true});

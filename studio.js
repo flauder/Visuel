@@ -244,7 +244,14 @@ initialize();
   if(existing)return existing;
   const pageText=current().objects.filter(o=>o.type==='text'&&!o.photoHintFor&&o.text).map(o=>o.text.trim()).slice(0,3).join(' — ');
   const subject=($('brief')?.value||'').trim()||pageText||doc.name||'executive business strategy';
-  return `Ultra photorealistic editorial photograph illustrating: "${subject.slice(0,220)}", natural soft light, 35mm lens, shallow depth of field, clean composition, no text, high detail`;
+  const styleKey=window.STUDIO_GUIDE_CONTEXT?.imageStyle||'photoreal';
+  const styleHints={
+   photoreal:'Ultra photorealistic editorial photograph, natural daylight, 35mm lens, shallow depth of field, clean composition, no text, high detail',
+   people:'Ultra photorealistic candid editorial portrait of diverse real professionals in a modern sunlit workspace, 35mm photography, authentic expressions, shallow depth of field, no text',
+   '3d':'Minimalist 3D studio render on a warm ivory surface with soft architectural shadows, tactile matte materials, deep navy and electric blue accents, clean visual metaphor, no text',
+   graphic:'Clean modern editorial graphic illustration on warm ivory background, deep navy #0A1130 and electric blue #155EEF accents, minimalist vector shapes, high clarity, no text'
+  };
+  return `${styleHints[styleKey]||styleHints.photoreal}. Subject: "${subject.slice(0,220)}"`;
  }
  function applyImage(dataUrl){
   if(!safeImage(dataUrl))throw Error('Image renvoyée invalide.');

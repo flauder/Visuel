@@ -45,9 +45,28 @@
   <span id="char-count">0 caractère</span>
  </div>
  <p class="notice" id="voice-notice" role="status" aria-live="polite">Dictée locale seulement si disponible sur votre navigateur. Sinon, utilisez le clavier.</p>
+ <div id="guide-coach" class="notice" role="status" aria-live="polite"></div>
 </div>
 <div class="quick-goals">
- <p class="quick-label">2. Comment le raconter ? <span>intention</span></p>
+ <p class="quick-label">2. Pour quel auditoire ? <span>pour rester lisible</span></p>
+ <div class="quick-goals-grid" role="group" aria-label="Auditoire cible">
+  <button type="button" data-quick-audience="professionnels" aria-pressed="false">Dirigeants / Pro</button>
+  <button type="button" data-quick-audience="clients" aria-pressed="false">Clients / Prospects</button>
+  <button type="button" data-quick-audience="public" aria-pressed="false">Grand public</button>
+  <button type="button" data-quick-audience="equipe" aria-pressed="false">Équipe interne</button>
+ </div>
+</div>
+<div class="quick-goals">
+ <p class="quick-label">3. Quel style d'images voulez-vous ?</p>
+ <div class="quick-goals-grid" role="group" aria-label="Style d'images">
+  <button type="button" data-quick-imgstyle="photoreal" aria-pressed="true">Photos ultra-réalistes</button>
+  <button type="button" data-quick-imgstyle="people" aria-pressed="false">Personnes réalistes</button>
+  <button type="button" data-quick-imgstyle="3d" aria-pressed="false">Images 3D studio</button>
+  <button type="button" data-quick-imgstyle="graphic" aria-pressed="false">Graphisme &amp; schémas</button>
+ </div>
+</div>
+<div class="quick-goals">
+ <p class="quick-label">4. Comment le raconter ? <span>intention</span></p>
  <div class="quick-goals-grid" role="group" aria-label="Intention de création">
   <button type="button" data-quick-goal="informer" aria-pressed="false">Informer</button>
   <button type="button" data-quick-goal="convaincre" aria-pressed="false">Convaincre</button>
@@ -66,7 +85,7 @@
  </div>
 </div>
 <div class="quick-goals">
- <p class="quick-label">3. Combien de pages ? <span>carrousel ou présentation</span></p>
+ <p class="quick-label">5. Combien de pages ? <span>carrousel ou présentation</span></p>
  <div class="quick-goals-grid" role="group" aria-label="Nombre de pages">
   <button type="button" data-quick-pages="0" aria-pressed="true">Auto</button>
   <button type="button" data-quick-pages="4" aria-pressed="false">4 pages</button>
