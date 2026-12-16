@@ -18,11 +18,11 @@
  const allowed={
   audience:new Set(['public','clients','professionnels','equipe']),
   goal:new Set(['informer','convaincre','inspirer','former']),
-  medium:new Set(['auto','linkedin','carrousel','presentation','story','affiche','a4']),
+  medium:new Set(['auto','linkedin','carrousel','square','presentation','story','affiche','a4']),
   mood:new Set(['auto','premium','modern','impact','minimal','future','nature','warm'])
  };
  const context={};for(const [field,options] of Object.entries(allowed)){const value=typeof payload.context[field]==='string'?payload.context[field].trim().slice(0,100):'';context[field]=value&&options.has(value)?value:value||(['medium','mood'].includes(field)?'auto':'')}
- const formats={auto:'auto',linkedin:'1080,1350',carrousel:'1080,1350',presentation:'1600,900',story:'1080,1920',affiche:'1080,1350',a4:'794,1123'};
+ const formats={auto:'auto',linkedin:'1080,1350',carrousel:'1080,1350',square:'1080,1080',presentation:'1600,900',story:'1080,1920',affiche:'1080,1350',a4:'794,1123'};
  function hydrate(){
   const brief=document.getElementById('brief'),format=document.getElementById('format'),style=document.getElementById('express-style'),create=document.getElementById('concepts');
   if(!brief||!format||!style||!create)return;
@@ -30,6 +30,8 @@
   format.value=formats[context.medium]||'auto';format.dispatchEvent(new Event('input',{bubbles:true}));
   style.value='auto';style.dispatchEvent(new Event('input',{bubbles:true}));
   window.STUDIO_GUIDE_CONTEXT=context;
+  window.STUDIO_GUIDE_AUTHOR=typeof payload.author==='string'?payload.author.trim().slice(0,90):'';
+  const authorField=document.getElementById('cinema-author');if(authorField)authorField.value=window.STUDIO_GUIDE_AUTHOR;
   document.addEventListener('studio:proposals-ready',()=>{try{sessionStorage.removeItem(KEY)}catch{}},{once:true});
   create.click();
  }
