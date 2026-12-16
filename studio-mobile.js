@@ -6,7 +6,7 @@ const main=document.querySelector('main'),media=window.matchMedia('(max-width:76
 let currentView='create',panel='cinema',textTarget=null,installEvent=null;
 function refresh(){
  const o=obj();get('mobile-project-title').textContent=doc.name||'Votre création';
- get('mobile-selection').textContent=o?(o.locked?'Calque verrouillé':o.type==='text'?'Texte sélectionné — touchez Texte pour le modifier':'Élément sélectionné — Réglages pour le modifier'):'Touchez un élément pour le modifier';
+ get('mobile-selection').textContent=o?(o.locked?'Élément verrouillé':(o.photoSlot||o.photoSource)?'Touchez la photo pour la remplacer':o.type==='text'?'Touchez Texte pour modifier la rédaction':'Sélectionnez Modifier pour les propriétés'):'Touchez le cadre photo pour importer une image';
  get('mobile-undo').disabled=!undoStack.length;get('mobile-redo').disabled=!redoStack.length;
 }
 function show(view,subpanel){
@@ -37,7 +37,7 @@ get('mobile-nav').querySelectorAll('[data-mobile-view]').forEach(b=>b.onclick=()
 get('mobile-more').querySelectorAll('[data-mobile-panel]').forEach(b=>b.onclick=()=>show('panel',b.dataset.mobilePanel));
 get('mobile-back-editor').onclick=()=>show('edit');get('mobile-properties').onclick=()=>show('properties');
 get('mobile-text').onclick=()=>{let o=obj();if(!o||o.type!=='text'){add('text');o=obj()}if(o?.locked){status('Déverrouillez le texte dans Réglages');return}textEdit(o)};
-get('mobile-image').onclick=()=>get('image').click();
+get('mobile-image').onclick=()=>{const o=obj();if(o&&(o.photoSlot||o.photoSource)&&window.studioOpenPhotoSlot?.(o))return;get('image').click()};
 get('mobile-preview').onclick=()=>get('cinema-present').click();
 get('mobile-variation').onclick=()=>{
  if(!get('brief').value.trim()){status('Repartez de votre idée pour créer des variantes.');return}
