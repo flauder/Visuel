@@ -1,5 +1,5 @@
-/* Studio Guide : cache de l'application, sans intervention dans les appels API. */
-const VERSION='studio-aurora-v3.0-mobile';
+/* Studio Editorial — assets locaux uniquement ; zéro API externe. */
+const VERSION='studio-editorial-v4.0';
 const CORE=[
  './studio-guide.html',
  './studio-guide.css',
@@ -20,26 +20,20 @@ const CORE=[
 // Ressources secondaires : récupérées et mises en cache à la première utilisation.
 // Leur absence ne peut plus empêcher l'installation du parcours guidé.
 const OPTIONAL=[
- './','./index.html','./assets/app.css','./assets/fonts.css',
- './manifest.webmanifest','./icons/icon-512.png','./icons/icon-maskable-512.png',
- './vendor/jspdf.umd.min.js','./vendor/pptxgen.bundle.js','./vendor/html2canvas.min.js',
+ './vendor/jspdf.umd.min.js','./vendor/pptxgen.bundle.js',
  './fonts/inter-latin-400-normal.woff2',
  './fonts/inter-latin-700-normal.woff2',
  './fonts/inter-latin-ext-400-normal.woff2',
- './fonts/inter-latin-ext-700-normal.woff2',
- './fonts/playfair-display-latin-500-normal.woff2',
- './fonts/playfair-display-latin-700-normal.woff2'
+ './fonts/inter-latin-ext-700-normal.woff2'
 ];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(VERSION).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
  event.waitUntil((async()=>{
-  await caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('studio-executif-')&&k!==VERSION).map(k=>caches.delete(k))));
+  await caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('studio-executif-')||k.startsWith('studio-aurora-')||k.startsWith('studio-editorial-'))&&k!==VERSION).map(k=>caches.delete(k))));
   await self.clients.claim();
-  // Ressources de confort : un échec individuel n'empêche pas l'activation.
-  const cache=await caches.open(VERSION);
-  await Promise.allSettled(OPTIONAL.map(url=>cache.add(url)));
+  // Bibliothèques d'export chargées uniquement à la demande, depuis la même origine.
  })());
 });
 async function onlineFirst(request){
