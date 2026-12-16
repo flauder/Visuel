@@ -24,7 +24,8 @@
   medium:[
    {id:'auto',label:'Laissez Studio choisir',desc:'Selon votre contenu'},
    {id:'linkedin',label:'Post LinkedIn',desc:'Un visuel marquant'},
-   {id:'carrousel',label:'Carrousel',desc:'Plusieurs pages'},
+   {id:'carrousel',label:'Carrousel LinkedIn · 4:5',desc:'Plusieurs pages'},
+   {id:'square',label:'Post carré · 1:1',desc:'Une image'},
    {id:'presentation',label:'Présentation',desc:'Pour un écran'},
    {id:'story',label:'Story',desc:'Vertical, plein écran'},
    {id:'affiche',label:'Affiche',desc:'Une image forte'},
@@ -47,12 +48,12 @@
   {id:'mood',title:'Quelle ambiance vous ressemble ?',subtitle:'Touchez un univers. Il influencera vos trois propositions.',eyebrow:'LA DIRECTION ARTISTIQUE'}
  ];
  const TOTAL=QUESTIONS.length+2;
- const state={step:0,quickGoal:false,answers:{audience:'',goal:'',medium:'auto',mood:'auto'}};
+ const state={step:0,quickGoal:false,quickFormat:true,author:'',answers:{audience:'',goal:'',medium:'carrousel',mood:'auto'}};
  let isBusy=false,recognition=null,originalSpeech='',speechHadResult=false,afterVoice=null;
  function text(s){return String(s??'')}
  function labelFor(key,val){const match=OPTIONS[key].find(x=>x.id===val);return match?.label||(val||'Studio choisira')}
- function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,quickGoal:state.quickGoal,answers:state.answers,content:$('source-content').value}))}catch{}}
- function restoreDraft(){try{const data=JSON.parse(sessionStorage.getItem(STORE_DRAFT)||'null');if(!data||typeof data!=='object')return;if(typeof data.content==='string')$('source-content').value=data.content.slice(0,MAX_CONTENT);for(const q of QUESTIONS){if(typeof data.answers?.[q.id]==='string')state.answers[q.id]=data.answers[q.id].slice(0,100)}state.step=Number.isInteger(data.step)?Math.max(0,Math.min(TOTAL-1,data.step)):0;state.quickGoal=data.quickGoal===true}catch{}}
+ function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,quickGoal:state.quickGoal,quickFormat:state.quickFormat,author:state.author,answers:state.answers,content:$('source-content').value}))}catch{}}
+ function restoreDraft(){try{const data=JSON.parse(sessionStorage.getItem(STORE_DRAFT)||'null');if(!data||typeof data!=='object')return;if(typeof data.content==='string')$('source-content').value=data.content.slice(0,MAX_CONTENT);for(const q of QUESTIONS){if(typeof data.answers?.[q.id]==='string')state.answers[q.id]=data.answers[q.id].slice(0,100)}state.step=Number.isInteger(data.step)?Math.max(0,Math.min(TOTAL-1,data.step)):0;state.quickGoal=data.quickGoal===true;state.quickFormat=data.quickFormat===true;state.author=typeof data.author==='string'?data.author.slice(0,90):'';$('author').value=state.author}catch{}}
  function error(message){$('error').textContent=message;$('error').hidden=!message}
  function updateContent(){const n=$('source-content').value.length;$('char-count').textContent=n+' caractère'+(n>1?'s':'');saveDraft()}
  function activeQuestion(){return QUESTIONS[state.step-1]||null}
@@ -125,6 +126,7 @@
   const s=state.step,review=s===TOTAL-1,question=s>0&&!review;
   if(document.body?.dataset)document.body.dataset.step=String(s);
   document.querySelectorAll('[data-quick-goal]').forEach(b=>b.setAttribute('aria-pressed',String(state.answers.goal===b.dataset.quickGoal)));
+  document.querySelectorAll('[data-quick-format]').forEach(b=>b.setAttribute('aria-pressed',String(state.answers.medium===b.dataset.quickFormat)));
   $('content-step').hidden=s!==0;
   $('question-step').hidden=!question;
   $('review-step').hidden=!review;
@@ -132,7 +134,7 @@
   $('step-count').textContent=String(s+1).padStart(2,'0')+' / '+String(TOTAL).padStart(2,'0');
   const pct=Math.round(s/(TOTAL-1)*100);$('progress-fill').style.width=pct+'%';$('progress').setAttribute('aria-valuenow',String(pct));
   $('back').hidden=s===0;$('skip').hidden=!question;
-  $('next').innerHTML='';$('next').append(document.createTextNode(review?'Créer 3 propositions':'Continuer '));
+  $('next').innerHTML='';$('next').append(document.createTextNode(review?'Créer 3 propositions':s===0?'Affiner mon projet ':'Continuer '));
   if(!review){const arrow=document.createElement('span');arrow.setAttribute('aria-hidden','true');arrow.textContent='→';$('next').append(arrow)}
   if(question)renderQuestion();
   if(review)renderReview();
@@ -150,10 +152,13 @@
   if(state.step===0&&!validateContent())return;
   persistCustom();
   if(state.step===TOTAL-1){submit();return}
-  state.step=state.step===1&&state.quickGoal&&state.answers.goal?3:state.step+1;render()
+  let target=state.step+1;
+  if(target===2&&state.quickGoal&&state.answers.goal)target=3;
+  if(target===3&&state.quickFormat&&state.answers.medium)target=4;
+  state.step=target;render()
  }
  function prev(){if(isBusy||state.step===0)return;move(state.step-1)}
- function skip(){if(isBusy||!activeQuestion())return;state.answers[activeQuestion().id]='';$('custom-panel').hidden=true;$('custom-answer').value='';state.step=state.step===1&&state.quickGoal&&state.answers.goal?3:state.step+1;render()}
+ function skip(){if(isBusy||!activeQuestion())return;state.answers[activeQuestion().id]='';$('custom-panel').hidden=true;$('custom-answer').value='';let target=state.step+1;if(target===2&&state.quickGoal&&state.answers.goal)target=3;if(target===3&&state.quickFormat&&state.answers.medium)target=4;state.step=target;render()}
  function submit(){
   if(!validateContent())return;
   isBusy=true;$('next').disabled=true;
@@ -161,6 +166,7 @@
    version:1,
    createdAt:Date.now(),
    content:$('source-content').value.trim(),
+   author:state.author.trim().slice(0,90),
    context:{...state.answers}
   };
   try{sessionStorage.setItem(STORE_PENDING,JSON.stringify(payload));sessionStorage.removeItem(STORE_DRAFT);location.assign('./studio.html?guided=1')}
@@ -216,6 +222,9 @@
  $('custom-toggle').addEventListener('click',toggleCustom);
  $('custom-answer').addEventListener('input',persistCustom);
  $('custom-answer').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();next()}});
+ $('author').addEventListener('input',()=>{state.author=$('author').value.slice(0,90);saveDraft()});
+ $('create-direct').addEventListener('click',()=>{if(recognition){afterVoice=submit;stopVoice()}else submit()});
+ document.querySelectorAll('[data-quick-format]').forEach(b=>b.addEventListener('click',()=>{state.answers.medium=b.dataset.quickFormat;state.quickFormat=true;saveDraft();document.querySelectorAll('[data-quick-format]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.quickFormat===state.answers.medium)))}));
  $('source-content').addEventListener('input',()=>{
   if(recognition){
    const r=recognition;recognition=null;afterVoice=null;
@@ -248,7 +257,7 @@
  document.querySelectorAll('[data-inspiration]').forEach(b=>b.addEventListener('click',()=>{
   const chosen=samples[b.dataset.inspiration];if(!chosen)return;
   if($('source-content').value.trim()&&!confirm('Remplacer votre idée actuelle par cet exemple ?'))return;
-  $('source-content').value=chosen;state.step=0;state.quickGoal=false;state.answers={audience:'',goal:'',medium:'auto',mood:'auto'};updateContent();render();
+  $('source-content').value=chosen;state.step=0;state.quickGoal=false;state.quickFormat=true;state.answers={audience:'',goal:'',medium:'carrousel',mood:'auto'};updateContent();render();
   inspiration.close();$('source-content').focus();
  }));
  inspiration.addEventListener('click',e=>{if(e.target===inspiration)inspiration.close()});
