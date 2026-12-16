@@ -25,7 +25,7 @@ function art(p,s){
  }
  function rect(x,y,w,h,fill,props={}){return sh('rect',x,y,w,h,fill,props)}
  function circle(x,y,d,fill,props={}){return sh('ellipse',x,y,d,d,fill,props)}
- function line(x,y,w,h,fill=EDITORIAL.accent,props={}){return sh('line',x,y,w,h,fill,{strokeWidth:Math.max(2,U*.003),...props})}
+ function line(x,y,w,h,fill=EDITORIAL.accent,props={}){return sh('line',x,y,Math.max(1,w),Math.max(1,h),fill,{strokeWidth:Math.max(2,U*.003),...props})}
  function txt(value,x,y,w,h,size,color=s.ink,weight=400,align='left',props={}){
   if(value===undefined||value===null||String(value)==='')return null;
   if(!(w>0&&h>0))throw Error('Zone de texte invalide.');
