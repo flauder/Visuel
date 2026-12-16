@@ -88,7 +88,7 @@ test('stockage refusé : pas de navigation, export de secours visible',()=>{
 });
 test('reconstruction de la dictée sans répétition des segments',()=>{
  const {els:e,window}=environment();
- let speech;class Recognition{constructor(){speech=this}start(){}stop(){this.onend?.()}abort(){this.onend?.()}}
+ let speech;class Recognition{constructor(){speech=this;this.processLocally=false}start(){}stop(){this.onend?.()}abort(){this.onend?.()}}
  window.SpeechRecognition=Recognition;
  e['source-content'].value='Introduction';e['mic-start'].click();
  speech.onresult({results:[[{transcript:'Bonjour'}]]});
@@ -98,7 +98,7 @@ test('reconstruction de la dictée sans répétition des segments',()=>{
 });
 test('saisie manuelle pendant la dictée n’est jamais écrasée',()=>{
  const {els:e,window}=environment();
- let speech;class Recognition{constructor(){speech=this}start(){}stop(){this.onend?.()}abort(){this.onend?.()}}
+ let speech;class Recognition{constructor(){speech=this;this.processLocally=false}start(){}stop(){this.onend?.()}abort(){this.onend?.()}}
  window.SpeechRecognition=Recognition;
  e['mic-start'].click();speech.onresult({results:[[{transcript:'Texte vocal'}]]});
  e['source-content'].value='Correction manuelle';e['source-content'].trigger('input');
