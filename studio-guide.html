@@ -17,7 +17,7 @@
 <body class="aurora-guide" data-step="0">
 <header class="top">
 <a class="brand" href="studio-guide.html" aria-label="Studio, accueil">Studio<span>.</span></a>
-<span class="top-caption">CRÉEZ SANS LIMITES</span>
+<span class="top-caption">STUDIO ÉDITORIAL</span>
 <a class="top-link" href="studio.html?view=projects">Mes créations <span aria-hidden="true">↗</span></a>
 </header>
 <main class="shell">
@@ -28,45 +28,47 @@
 <div class="progress-track" role="progressbar" aria-label="Progression du parcours" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress"><div id="progress-fill"></div></div>
 <div class="panel">
 <section id="content-step" aria-labelledby="content-title">
- <div class="aurora-hero">
-  <p class="eyebrow">LE STUDIO CRÉATIF, DANS VOTRE POCHE</p>
-  <h1 id="content-title">Transformez vos idées en <em>créations qui marquent.</em></h1>
-  <p class="description">Racontez votre idée. Quelques choix simples feront le reste.</p>
-  <div class="aurora-art" aria-hidden="true">
-   <svg class="ribbon ribbon-a" viewBox="0 0 640 164" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="wave-a" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#f2bc8f"/><stop offset=".48" stop-color="#b783e7"/><stop offset="1" stop-color="#6140af"/></linearGradient>
-      <linearGradient id="wave-b" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#e99c7e"/><stop offset=".5" stop-color="#b3a5f2"/><stop offset="1" stop-color="#d5a5f0"/></linearGradient>
-    </defs>
-    <path d="M-20 110C105-20 165 205 302 72S490 9 660 119" stroke="url(#wave-a)" stroke-width="2.1" fill="none" opacity=".8"/>
-    <path d="M-20 121C110-13 174 194 304 83S494 21 660 132" stroke="url(#wave-b)" stroke-width="1.1" fill="none" opacity=".6"/>
-    <path d="M-20 131C115 0 182 181 304 94S499 38 660 140" stroke="url(#wave-a)" stroke-width="1" fill="none" opacity=".4"/>
-    <path d="M-20 96C94-27 160 216 300 58S491-2 660 105" stroke="url(#wave-b)" stroke-width="1" fill="none" opacity=".4"/>
-   </svg>
-   <div class="aurora-art-center"></div>
-  </div>
-  <button type="button" class="voice-orb" id="mic-start" aria-pressed="false" aria-describedby="voice-notice" title="Dicter mon contenu">
+ <div class="editorial-intro">
+ <p class="eyebrow">STUDIO ÉDITORIAL · CRÉATION LOCALE</p>
+ <h1 id="content-title">Une idée. <em>Un message qui compte.</em></h1>
+ <p class="description">Dictez ou écrivez votre contenu. Studio construit une mise en page claire, sans inventer vos propos.</p>
+</div>
+<div class="idea-composer">
+ <label for="source-content" class="field-label">Votre idée ou votre texte</label>
+ <textarea id="source-content" rows="5" maxlength="16000" placeholder="Écrivez votre idée ici. Une phrase par ligne si vous souhaitez un carrousel."></textarea>
+ <div class="composer-controls">
+  <button type="button" class="voice-quiet" id="mic-start" aria-pressed="false" aria-describedby="voice-notice" title="Dicter mon contenu">
    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"></path></svg>
-   <span class="sr-only">Commencer la dictée</span>
+   <span id="voice-label">Dicter mon contenu</span>
   </button>
   <button type="button" id="mic-stop" class="voice-stop" hidden>Terminer la dictée</button>
-  <p class="voice-hint" id="voice-label">Touchez pour dicter votre contenu</p>
+  <span id="char-count">0 caractère</span>
  </div>
- <div class="idea-composer">
-  <label for="source-content" class="field-label">Ou écrivez votre idée</label>
-  <textarea id="source-content" rows="4" maxlength="16000" placeholder="Par exemple : je veux expliquer les agents IA, leurs avantages et pourquoi l'humain garde le contrôle."></textarea>
-  <div class="content-tools"><span id="char-count">0 caractère</span><span class="composer-hint">Vos mots restent les vôtres.</span></div>
+ <p class="notice" id="voice-notice" role="status" aria-live="polite">La dictée dépend du navigateur et peut utiliser un service vocal en ligne. L'édition graphique reste locale.</p>
+</div>
+<div class="quick-goals">
+ <p class="quick-label">Votre intention <span>facultatif</span></p>
+ <div class="quick-goals-grid" role="group" aria-label="Intention de création">
+  <button type="button" data-quick-goal="informer" aria-pressed="false">Informer</button>
+  <button type="button" data-quick-goal="convaincre" aria-pressed="false">Convaincre</button>
+  <button type="button" data-quick-goal="former" aria-pressed="false">Former</button>
+  <button type="button" data-quick-goal="inspirer" aria-pressed="false">Inspirer</button>
  </div>
- <div class="quick-goals">
-  <p class="quick-label">Quel est votre objectif ? <span>Facultatif</span></p>
-  <div class="quick-goals-grid" role="group" aria-label="Objectif rapide">
-   <button type="button" data-quick-goal="informer" aria-pressed="false"><span class="goal-icon" aria-hidden="true">▤</span>Informer</button>
-   <button type="button" data-quick-goal="convaincre" aria-pressed="false"><span class="goal-icon" aria-hidden="true">◎</span>Convaincre</button>
-   <button type="button" data-quick-goal="former" aria-pressed="false"><span class="goal-icon" aria-hidden="true">◇</span>Former</button>
-   <button type="button" data-quick-goal="inspirer" aria-pressed="false"><span class="goal-icon" aria-hidden="true">✦</span>Inspirer</button>
-  </div>
+</div>
+<div class="quick-formats">
+ <p class="quick-label">Format</p>
+ <div class="quick-formats-grid" role="group" aria-label="Format de la création">
+  <button type="button" data-quick-format="carrousel" aria-pressed="true"><strong>Carrousel LinkedIn</strong><small>4:5 · plusieurs pages</small></button>
+  <button type="button" data-quick-format="square" aria-pressed="false"><strong>Post carré</strong><small>1:1 · une page</small></button>
+  <button type="button" data-quick-format="presentation" aria-pressed="false"><strong>Présentation</strong><small>16:9 · plusieurs pages</small></button>
  </div>
- <p class="notice" id="voice-notice" role="status" aria-live="polite">La dictée dépend du navigateur et peut utiliser un service vocal en ligne.</p>
+</div>
+<details class="author-details">
+ <summary>Signature de l'auteur (facultatif)</summary>
+ <label for="author" class="field-label">Signature affichée en haut à gauche</label>
+ <input id="author" type="text" maxlength="90" autocomplete="name" placeholder="Exemple : Xavier Flauder">
+</details>
+<div class="direct-create"><button id="create-direct" class="btn-primary" type="button">Créer trois propositions <span aria-hidden="true">→</span></button><p>Aucun compte ni clé API nécessaire.</p></div>
 </section>
 <section id="question-step" aria-labelledby="question-title" hidden>
  <p class="eyebrow" id="question-eyebrow">LE CONTEXTE</p>
