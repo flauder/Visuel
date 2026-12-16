@@ -187,7 +187,11 @@
   const API=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!API){$('voice-notice').textContent='Dictée indisponible sur ce navigateur. Saisissez votre contenu au clavier.';return}
   try{
-   const r=new API();recognition=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;
+   const r=new API();
+   if(!('processLocally' in r)){
+    $('voice-notice').textContent='Ce navigateur ne garantit pas de dictée locale. Utilisez le clavier ou sa dictée hors ligne si disponible.';return;
+   }
+   r.processLocally=true;recognition=r;r.lang='fr-FR';r.continuous=true;r.interimResults=true;
    originalSpeech=$('source-content').value.trim();speechHadResult=false;
    $('mic-start').setAttribute('aria-pressed','true');$('mic-start').hidden=false;$('mic-stop').hidden=false;
    $('voice-label').textContent='Je vous écoute…';
