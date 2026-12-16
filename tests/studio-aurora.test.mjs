@@ -50,7 +50,7 @@ test('no external API calls in the guided client',()=>{
  assert.match(editor,/connect-src 'self'/);
 });
 test('service worker includes Aurora styling and mobile entry point',()=>{
- assert.match(sw,/'studio-aurora-v3\.0-mobile'/);
+ assert.match(sw,/'studio-editorial-v4\.0'/);
  for(const path of ['studio-aurora.css','studio-guide.html','studio-guide.js','studio-cinema.js','studio-mobile.js'])assert.ok(sw.includes("'./"+path+"'"),path);
  assert.equal(JSON.parse(file('studio-mobile.webmanifest')).start_url,'./studio-guide.html');
 });
