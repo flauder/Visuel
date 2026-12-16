@@ -173,12 +173,12 @@
  .aurora-guide .shell{padding:20px 18px 125px;min-height:calc(100dvh - 60px)}
  .aurora-guide .panel{padding:18px 0 5px}
  .editorial-intro h1{font-size:clamp(33px,8.5vw,46px);letter-spacing:-.052em}
- .editorial-intro .description{font-size:14px;margin-bottom:22px}
- .idea-composer textarea{min-height:150px;padding:15px 16px}
- .quick-goals-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
- .quick-goals-grid button{font-size:11px;min-height:52px;padding:6px}
+ .editorial-intro .description{font-size:14px;margin-bottom:16px}
+ .idea-composer textarea{min-height:112px;padding:14px 16px}
+ .quick-goals-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .quick-goals-grid button{font-size:13px;min-height:46px;padding:8px 10px}
  .quick-formats-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
- .quick-formats-grid button{min-height:80px;padding:10px 7px;gap:5px}
+ .quick-formats-grid button{min-height:74px;padding:10px 7px;gap:4px}
  .quick-formats-grid strong{font-size:11px}
  .quick-formats-grid small{font-size:10px}
  .aurora-guide .choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -213,6 +213,7 @@
  .quick-formats-grid{grid-template-columns:1fr}
  .quick-formats-grid button{min-height:50px}
 }
+.coach-card{margin-top:10px;padding:10px 13px;border-radius:12px;background:#F4F7FF;border:1px solid #D7E3FF;color:#0A1130;font-size:13px;line-height:1.45;font-weight:500}
 @media(prefers-reduced-motion:reduce){
  .aurora-guide *, .aurora-editor *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }

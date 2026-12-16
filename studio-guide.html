@@ -34,65 +34,18 @@
  <p class="description">Dictez ou écrivez votre contenu. Studio construit une mise en page claire, sans inventer vos propos.</p>
 </div>
 <div class="idea-composer">
- <label for="source-content" class="field-label">1. Sur quoi porte votre visuel ?</label>
- <textarea id="source-content" rows="5" maxlength="16000" placeholder="Écrivez votre sujet ou vos idées. Une phrase par ligne pour un carrousel."></textarea>
+ <label for="source-content" class="field-label">Quelle est votre idée ?</label>
+ <textarea id="source-content" rows="4" maxlength="16000" placeholder="Écrivez votre sujet ou vos points clés (une idée par ligne)."></textarea>
  <div class="composer-controls">
   <button type="button" class="voice-quiet" id="mic-start" aria-pressed="false" aria-describedby="voice-notice" title="Dicter mon contenu">
    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"></rect><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M9 22h6"></path></svg>
-   <span id="voice-label">Dicter mon contenu</span>
+   <span id="voice-label">Dicter</span>
   </button>
-  <button type="button" id="mic-stop" class="voice-stop" hidden>Terminer la dictée</button>
+  <button type="button" id="mic-stop" class="voice-stop" hidden>Terminer</button>
   <span id="char-count">0 caractère</span>
  </div>
- <p class="notice" id="voice-notice" role="status" aria-live="polite">Dictée locale seulement si disponible sur votre navigateur. Sinon, utilisez le clavier.</p>
- <div id="guide-coach" class="notice" role="status" aria-live="polite"></div>
-</div>
-<div class="quick-goals">
- <p class="quick-label">2. Pour quel auditoire ? <span>pour rester lisible</span></p>
- <div class="quick-goals-grid" role="group" aria-label="Auditoire cible">
-  <button type="button" data-quick-audience="professionnels" aria-pressed="false">Dirigeants / Pro</button>
-  <button type="button" data-quick-audience="clients" aria-pressed="false">Clients / Prospects</button>
-  <button type="button" data-quick-audience="public" aria-pressed="false">Grand public</button>
-  <button type="button" data-quick-audience="equipe" aria-pressed="false">Équipe interne</button>
- </div>
-</div>
-<div class="quick-goals">
- <p class="quick-label">3. Quel style d'images voulez-vous ?</p>
- <div class="quick-goals-grid" role="group" aria-label="Style d'images">
-  <button type="button" data-quick-imgstyle="photoreal" aria-pressed="true">Photos ultra-réalistes</button>
-  <button type="button" data-quick-imgstyle="people" aria-pressed="false">Personnes réalistes</button>
-  <button type="button" data-quick-imgstyle="3d" aria-pressed="false">Images 3D studio</button>
-  <button type="button" data-quick-imgstyle="graphic" aria-pressed="false">Graphisme &amp; schémas</button>
- </div>
-</div>
-<div class="quick-goals">
- <p class="quick-label">4. Comment le raconter ? <span>intention</span></p>
- <div class="quick-goals-grid" role="group" aria-label="Intention de création">
-  <button type="button" data-quick-goal="informer" aria-pressed="false">Informer</button>
-  <button type="button" data-quick-goal="convaincre" aria-pressed="false">Convaincre</button>
-  <button type="button" data-quick-goal="former" aria-pressed="false">Former</button>
-  <button type="button" data-quick-goal="inspirer" aria-pressed="false">Inspirer</button>
- </div>
-</div>
-<div class="quick-goals">
- <p class="quick-label">Approche visuelle <span>comment structurer les pages</span></p>
- <div class="quick-goals-grid" role="group" aria-label="Approche visuelle">
-  <button type="button" data-quick-angle="auto" aria-pressed="true">Varié (auto)</button>
-  <button type="button" data-quick-angle="photo" aria-pressed="false">Visuels &amp; photos</button>
-  <button type="button" data-quick-angle="compare" aria-pressed="false">Avant / Après</button>
-  <button type="button" data-quick-angle="pillars" aria-pressed="false">Piliers clés</button>
-  <button type="button" data-quick-angle="method" aria-pressed="false">Méthode / cycle</button>
- </div>
-</div>
-<div class="quick-goals">
- <p class="quick-label">5. Combien de pages ? <span>carrousel ou présentation</span></p>
- <div class="quick-goals-grid" role="group" aria-label="Nombre de pages">
-  <button type="button" data-quick-pages="0" aria-pressed="true">Auto</button>
-  <button type="button" data-quick-pages="4" aria-pressed="false">4 pages</button>
-  <button type="button" data-quick-pages="6" aria-pressed="false">6 pages</button>
-  <button type="button" data-quick-pages="8" aria-pressed="false">8 pages</button>
-  <button type="button" data-quick-pages="10" aria-pressed="false">10 pages</button>
- </div>
+ <p class="notice" id="voice-notice" role="status" aria-live="polite" hidden></p>
+ <div id="guide-coach" class="coach-card" role="status" aria-live="polite"></div>
 </div>
 <div class="quick-formats">
  <p class="quick-label">Format</p>
@@ -102,12 +55,59 @@
   <button type="button" data-quick-format="presentation" aria-pressed="false"><strong>Présentation</strong><small>16:9 · plusieurs pages</small></button>
  </div>
 </div>
+<div class="direct-create"><button id="create-direct" class="btn-primary" type="button">Créer mon visuel <span aria-hidden="true">→</span></button></div>
 <details class="author-details">
- <summary>Signature de l'auteur (facultatif)</summary>
- <label for="author" class="field-label">Signature affichée en haut à gauche</label>
+ <summary>Personnaliser (pages, auditoire, style d'images, signature)</summary>
+ <div class="quick-goals">
+  <p class="quick-label">Combien de pages ?</p>
+  <div class="quick-goals-grid" role="group" aria-label="Nombre de pages">
+   <button type="button" data-quick-pages="0" aria-pressed="true">Auto</button>
+   <button type="button" data-quick-pages="4" aria-pressed="false">4 pages</button>
+   <button type="button" data-quick-pages="6" aria-pressed="false">6 pages</button>
+   <button type="button" data-quick-pages="8" aria-pressed="false">8 pages</button>
+   <button type="button" data-quick-pages="10" aria-pressed="false">10 pages</button>
+  </div>
+ </div>
+ <div class="quick-goals">
+  <p class="quick-label">Pour quel auditoire ?</p>
+  <div class="quick-goals-grid" role="group" aria-label="Auditoire cible">
+   <button type="button" data-quick-audience="professionnels" aria-pressed="false">Dirigeants / Pro</button>
+   <button type="button" data-quick-audience="clients" aria-pressed="false">Clients</button>
+   <button type="button" data-quick-audience="public" aria-pressed="false">Grand public</button>
+   <button type="button" data-quick-audience="equipe" aria-pressed="false">Équipe</button>
+  </div>
+ </div>
+ <div class="quick-goals">
+  <p class="quick-label">Style d'images souhaité</p>
+  <div class="quick-goals-grid" role="group" aria-label="Style d'images">
+   <button type="button" data-quick-imgstyle="photoreal" aria-pressed="true">Photos ultra-réalistes</button>
+   <button type="button" data-quick-imgstyle="people" aria-pressed="false">Personnes réalistes</button>
+   <button type="button" data-quick-imgstyle="3d" aria-pressed="false">Images 3D</button>
+   <button type="button" data-quick-imgstyle="graphic" aria-pressed="false">Graphisme</button>
+  </div>
+ </div>
+ <div class="quick-goals">
+  <p class="quick-label">Intention</p>
+  <div class="quick-goals-grid" role="group" aria-label="Intention de création">
+   <button type="button" data-quick-goal="informer" aria-pressed="false">Informer</button>
+   <button type="button" data-quick-goal="convaincre" aria-pressed="false">Convaincre</button>
+   <button type="button" data-quick-goal="former" aria-pressed="false">Former</button>
+   <button type="button" data-quick-goal="inspirer" aria-pressed="false">Inspirer</button>
+  </div>
+ </div>
+ <div class="quick-goals">
+  <p class="quick-label">Structure des pages</p>
+  <div class="quick-goals-grid" role="group" aria-label="Approche visuelle">
+   <button type="button" data-quick-angle="auto" aria-pressed="true">Varié (auto)</button>
+   <button type="button" data-quick-angle="photo" aria-pressed="false">Visuels &amp; photos</button>
+   <button type="button" data-quick-angle="compare" aria-pressed="false">Avant / Après</button>
+   <button type="button" data-quick-angle="pillars" aria-pressed="false">Piliers clés</button>
+   <button type="button" data-quick-angle="method" aria-pressed="false">Méthode / cycle</button>
+  </div>
+ </div>
+ <label for="author" class="field-label">Signature (en haut à gauche)</label>
  <input id="author" type="text" maxlength="90" autocomplete="name" placeholder="Exemple : Xavier Flauder">
 </details>
-<div class="direct-create"><button id="create-direct" class="btn-primary" type="button">Créer trois propositions <span aria-hidden="true">→</span></button><p>Aucun compte ni clé API nécessaire.</p></div>
 </section>
 <section id="question-step" aria-labelledby="question-title" hidden>
  <p class="eyebrow" id="question-eyebrow">LE CONTEXTE</p>
