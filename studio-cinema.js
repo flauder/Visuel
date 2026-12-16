@@ -142,14 +142,14 @@ function buildCinema(cfg){
   arms.forEach((v,i)=>txt(v.label,v.x-U*.092,v.y-U*.024,U*.184,U*.068,U*.027,dark,700,'center'));
   field(m,H*.835,usable,H*.07,dark);
   txt('Terminé : à vous de valider',m+pad,H*.842,usable-2*pad,H*.05,U*.031,'#FFFFFF',700,'center');
-  if(body.length)note(body.join('\n'),m,H*.735,usable,H*.09,U*.022);
+  if(body.length)note(body.join('\n'),m,H*.710,usable,H*.12,U*.022);
  }else if(layout===4){
   heading(title,titleY,H*.18,U*.079);
-  const y=H*.345,ph=H*.42;
+  const y=H*.345,ph=H*.385;
   const slot=rect(m,y,usable,ph,s.soft,{radius:Math.min(20,U*.020),photoSlot:true});
   // The text is a removable guidance overlay, never mistaken for a real photograph.
   txt('＋  Ajouter une photographie',m+pad,y+ph*.43,usable-2*pad,ph*.12,U*.032,muted,600,'center',{photoHintFor:slot.id});
-  if(body.length)note(body.join('\n'),m,H*.79,usable,H*.115,U*.032);
+  if(body.length)note(body.join('\n'),m,H*.756,usable,H*.165,U*.028);
  }else if(layout===5){
   tag('POUR ALLER PLUS LOIN',m,H*.13);
   heading('Et vous, qu’en pensez-vous ?',H*.21,H*.23,U*.086);
