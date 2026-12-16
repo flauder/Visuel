@@ -263,6 +263,7 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
         <div>
           <p class="field-label">Nombre de pages</p>
           <div class="pill-row" id="pills-pages">
+            <button type="button" class="pill" data-val="1" aria-pressed="false">1 page (Visuel)</button>
             <button type="button" class="pill" data-val="6" aria-pressed="false">6 pages</button>
             <button type="button" class="pill" data-val="8" aria-pressed="true">8 pages</button>
             <button type="button" class="pill" data-val="10" aria-pressed="false">10 pages</button>
@@ -375,6 +376,7 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
               <option value="metrics">Visuel + Chiffres clés</option>
               <option value="cycle">Schéma Cycle (bleu électrique)</option>
               <option value="pillars">4 Piliers pastel</option>
+              <option value="infographic">Infographie 4 colonnes (1 page)</option>
               <option value="closing">Clôture (bandeau bleu nuit)</option>
             </select>
           </div>
@@ -521,36 +523,45 @@ async function callGeminiBrief(idea, refineNote = ''){
   if (!key) { $('key-dialog').showModal(); throw new Error('Renseignez votre clé gratuite Gemini pour lancer votre Directeur Artistique.'); }
 
   const styleDesc = STYLE_PROMPTS[state.imageStyle] || STYLE_PROMPTS.photoreal;
+  const isOnePage = state.pageCount === 1;
+  const pageRules = isOnePage
+    ? `- Crée EXACTEMENT 1 seule slide autonome, ultra-complète et impactante (pas de "Glissez →", pas de pagination).
+- Si le sujet compare plusieurs options, outils, piliers ou étapes, utilise kind="infographic" et remplis "columns" (tableau de 4 objets { "name", "tag", "items": ["Point 1", "Point 2", "Point 3"], "ideal": "Idéal pour : ..." }) + "quote" (phrase forte).
+- Sinon, utilise kind="photo" ou kind="metrics" avec une métaphore visuelle mémorable et un message clair.`
+    : `- Slide 1 DOIT avoir kind="cover".
+- Dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire." et une métaphore visuelle engageante (ex. post-its ou scène concrète).
+- Varie les slides intermédiaires : utilise surtout "photo" (métaphores visuelles fortes), au moins 1 "metrics" (comparaison chiffrée frappante), éventuellement 1 "cycle" (processus en 4 étapes) ou 1 "pillars" (4 points numérotés).`;
+
   const sys = `Tu es un Directeur Artistique éditorial LinkedIn d'exception (niveau magazine, style sobre, ivoire #FAF7F2, bleu nuit #0A1130, bleu électrique #155EEF).
-L'utilisateur veut créer un carrousel LinkedIn de EXACTEMENT ${state.pageCount} pages pour : "${state.audience}".
+L'utilisateur veut créer ${isOnePage ? 'un VISUEL UNIQUE 1 PAGE (4:5)' : `un carrousel LinkedIn de EXACTEMENT ${state.pageCount} pages`} pour : "${state.audience}".
 Style visuel souhaité : "${state.imageStyle}".
 
 Renvoie UNIQUEMENT un objet JSON valide (sans markdown, sans texte autour) avec cette structure exacte :
 {
   "summary": "1 phrase directe et encourageante sur le potentiel du sujet.",
   "tips": [
-    "Conseil concret 1 sur ce qui manque ou peut rendre le carrousel plus fort (chiffre, exemple, contraste, auditoire).",
+    "Conseil concret 1 sur ce qui manque ou peut rendre le visuel plus fort (chiffre, exemple, contraste, auditoire).",
     "Conseil concret 2.",
     "Conseil concret 3."
   ],
-  "theme": "Sous-titre court de la série (3 à 6 mots, ex. Comment fonctionne un agent IA)",
+  "theme": "Sous-titre court (3 à 6 mots, ex. Guide pratique 2026)",
   "slides": [
     {
-      "kind": "cover | photo | metrics | cycle | pillars | closing",
+      "kind": "cover | photo | metrics | cycle | pillars | infographic | closing",
       "title": "Titre percutant en 2 lignes max (6 à 10 mots max, style 'Un chatbot répond. Un agent agit.')",
       "caption": "Phrase de conclusion courte et claire en bas de slide (1 à 2 lignes).",
-      "leftCol": "Optionnel. Pour cover/photo/metrics : 'Gros chiffre ou titre gauche | sous-texte' (ex. '45 min | Sans agent' ou 'Le chatbot')",
-      "rightCol": "Optionnel. Pour cover/photo/metrics : 'Gros chiffre ou titre droite | sous-texte' (ex. '15 min | Avec agent' ou 'L\\'agent')",
-      "pillars": ["Optionnel, uniquement si kind==='pillars' : 4 points courts (titre | explication)"],
+      "leftCol": "Optionnel. Pour cover/photo/metrics : 'Gros chiffre ou titre gauche | sous-texte' (ex. '45 min | Sans agent')",
+      "rightCol": "Optionnel. Pour cover/photo/metrics : 'Gros chiffre ou titre droite | sous-texte' (ex. '15 min | Avec agent')",
+      "pillars": ["Optionnel, si kind==='pillars' : 4 points courts (titre | explication)"],
+      "columns": [{"name":"Option","tag":"Sous-titre court","items":["Point 1","Point 2","Point 3"],"ideal":"Idéal pour : ..."}],
+      "quote": "Optionnel, si kind==='infographic' : citation courte et marquante",
       "visualMetaphor": "Description claire en français de la métaphore visuelle concrète et mémorable de cette slide.",
       "imagePrompt": "Prompt en ANGLAIS ultra-soigné pour générer l'image (aspect 16:11 horizontal), concret, métaphore visuelle forte (pas de cliché abstrait de cerveau lumineux!), cohérent avec : ${styleDesc}"
     }
   ]
 }
 Règles strictes :
-- Slide 1 DOIT avoir kind="cover".
-- Dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire." et une métaphore visuelle engageante (ex. post-its ou scène concrète).
-- Varie les slides intermédiaires : utilise surtout "photo" (métaphores visuelles fortes), au moins 1 "metrics" (comparaison chiffrée frappante), éventuellement 1 "cycle" (processus en 4 étapes) ou 1 "pillars" (4 points numérotés).
+${pageRules}
 - Zéro blabla, zéro jargon vide, français impeccable, très lisible sur mobile.`;
 
   const userMsg = refineNote
@@ -729,11 +740,114 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars){
   });
 }
 
+function drawInfographicPage(ctx, slide, W, H, M){
+  ctx.fillStyle = PALETTE.ivory;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = PALETTE.muted;
+  ctx.font = '700 20px Inter, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText((state.theme || 'GUIDE PRATIQUE 2026').toUpperCase(), M, 56);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = PALETTE.navy;
+  ctx.fillText(state.author || 'Studio DA', W - M, 56);
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = PALETTE.navy;
+  let ts = 60;
+  ctx.font = `800 ${ts}px Inter, sans-serif`;
+  let tl = wrapText(ctx, slide.title || '', W - M * 2, 2);
+  while (ts > 42 && tl.some(l => ctx.measureText(l).width > W - M * 2)) {
+    ts -= 4; ctx.font = `800 ${ts}px Inter, sans-serif`; tl = wrapText(ctx, slide.title || '', W - M * 2, 2);
+  }
+  tl.forEach((l, i) => ctx.fillText(l, M, 134 + i * (ts * 1.12)));
+
+  const cols = (Array.isArray(slide.columns) && slide.columns.length >= 2 ? slide.columns : [
+    { name: 'Pilier 1', tag: 'L’expert', items: ['Structurer vos projets', 'Exécution précise', 'Qualité éditoriale'], ideal: 'Idéal pour : projets exigeants.' },
+    { name: 'Pilier 2', tag: 'Le polyvalent', items: ['Créer au quotidien', 'Synthèse rapide', 'Prise en main simple'], ideal: 'Idéal pour : usages variés.' },
+    { name: 'Pilier 3', tag: 'L’intégré', items: ['Relié à vos outils', 'Données centralisées', 'Travail en équipe'], ideal: 'Idéal pour : équipes connectées.' },
+    { name: 'Pilier 4', tag: 'Le maîtrisé', items: ['Confidentialité forte', 'Règles sur mesure', 'Contrôle humain'], ideal: 'Idéal pour : enjeux sensibles.' }
+  ]).slice(0, 4);
+
+  const pills = ['#FDE6D4', '#D5F0E3', '#DBEAFE', '#E9D5FF'];
+  const accents = ['#C2410C', '#15803D', '#155EEF', '#6D28D9'];
+  const gap = 16, cw = (W - M * 2 - gap * (cols.length - 1)) / cols.length;
+  const cy = 278, ch = 685;
+
+  cols.forEach((c, i) => {
+    const x = M + i * (cw + gap);
+    ctx.fillStyle = PALETTE.pastels[i % 4];
+    roundRect(ctx, x, cy, cw, ch, 22); ctx.fill();
+
+    ctx.fillStyle = PALETTE.navy;
+    ctx.font = '800 26px Inter, sans-serif';
+    const nl = wrapText(ctx, c.name || `Option ${i + 1}`, cw - 28, 2);
+    nl.forEach((l, k) => ctx.fillText(l, x + 16, cy + 44 + k * 30));
+
+    ctx.fillStyle = pills[i % 4];
+    roundRect(ctx, x + 12, cy + 92, cw - 24, 42, 11); ctx.fill();
+    ctx.fillStyle = accents[i % 4];
+    ctx.font = '700 16px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(c.tag || '').slice(0, 22), x + cw / 2, cy + 119);
+    ctx.textAlign = 'left';
+
+    let iy = cy + 168;
+    (c.items || []).slice(0, 4).forEach(item => {
+      ctx.fillStyle = accents[i % 4];
+      ctx.beginPath(); ctx.arc(x + 22, iy - 6, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = PALETTE.navy;
+      ctx.font = '600 18px Inter, sans-serif';
+      const il = wrapText(ctx, item, cw - 44, 3);
+      il.forEach((l, k) => ctx.fillText(l, x + 34, iy + k * 24));
+      iy += il.length * 24 + 22;
+    });
+
+    ctx.fillStyle = pills[i % 4];
+    roundRect(ctx, x + 12, cy + ch - 134, cw - 24, 120, 14); ctx.fill();
+    ctx.fillStyle = PALETTE.navy;
+    ctx.font = '600 16px Inter, sans-serif';
+    const idl = wrapText(ctx, c.ideal || '', cw - 44, 4);
+    idl.forEach((l, k) => ctx.fillText(l, x + 22, cy + ch - 102 + k * 22));
+  });
+
+  // Bottom: white takeaway + deep navy quote card + rounded CTA pill
+  const by = 988, bh = 216;
+  ctx.fillStyle = '#FFFFFF';
+  roundRect(ctx, M, by, 588, bh, 22); ctx.fill();
+  ctx.fillStyle = PALETTE.navy;
+  ctx.font = '800 24px Inter, sans-serif';
+  ctx.fillText('L’essentiel à retenir', M + 26, by + 48);
+  ctx.fillStyle = PALETTE.muted;
+  ctx.font = '500 22px Inter, sans-serif';
+  const cl = wrapText(ctx, slide.caption || 'Comparez chaque option selon vos usages réels avant de décider.', 536, 4);
+  cl.forEach((l, k) => ctx.fillText(l, M + 26, by + 92 + k * 30));
+
+  ctx.fillStyle = PALETTE.navy;
+  roundRect(ctx, M + 608, by, W - M * 2 - 608, bh, 22); ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 22px Inter, sans-serif';
+  const ql = wrapText(ctx, '« ' + (slide.quote || 'La bonne approche est celle qui s’adapte à votre réalité.') + ' »', W - M * 2 - 656, 5);
+  ql.forEach((l, k) => ctx.fillText(l, M + 632, by + 56 + k * 30));
+
+  ctx.fillStyle = '#FDE6D4';
+  roundRect(ctx, M, 1230, W - M * 2, 74, 37); ctx.fill();
+  ctx.fillStyle = PALETTE.navy;
+  ctx.font = '700 24px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(slide.caption || 'Comparez sur vos usages réels avant de décider.', W / 2, 1276);
+  ctx.textAlign = 'left';
+}
+
 async function renderSlideToCanvas(canvas, slide, index, total){
   await document.fonts.ready;
   const W = 1080, H = 1350, M = 56;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
+
+  if (slide.kind === 'infographic') {
+    drawInfographicPage(ctx, slide, W, H, M);
+    return;
+  }
 
   // 1. Warm ivory background
   ctx.fillStyle = PALETTE.ivory;
@@ -744,8 +858,10 @@ async function renderSlideToCanvas(canvas, slide, index, total){
   ctx.font = '700 26px Inter, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(state.author || 'Studio DA', M, 68);
-  ctx.textAlign = 'right';
-  ctx.fillText(`${index + 1} / ${total}`, W - M, 68);
+  if (total > 1) {
+    ctx.textAlign = 'right';
+    ctx.fillText(`${index + 1} / ${total}`, W - M, 68);
+  }
   ctx.textAlign = 'left';
 
   // 3. Bold 2-line editorial title
@@ -901,6 +1017,7 @@ function renderStoryboard(){
             <option value="metrics" ${s.kind==='metrics'?'selected':''}>Chiffres clés</option>
             <option value="cycle" ${s.kind==='cycle'?'selected':''}>Schéma Cycle</option>
             <option value="pillars" ${s.kind==='pillars'?'selected':''}>4 Piliers pastel</option>
+            <option value="infographic" ${s.kind==='infographic'?'selected':''}>Infographie 4 colonnes</option>
             <option value="closing" ${s.kind==='closing'?'selected':''}>Clôture CTA</option>
           </select>
           <button type="button" class="btn btn-ghost btn-sm sb-del" data-idx="${i}" title="Supprimer">×</button>
@@ -910,7 +1027,7 @@ function renderStoryboard(){
       <textarea class="txt sb-caption" data-idx="${i}" rows="2" placeholder="Conclusion du bas">${escapeHtml(s.caption || '')}</textarea>
       <div class="sb-meta">
         <strong>Métaphore visuelle prévue</strong>
-        ${escapeHtml(s.visualMetaphor || (s.kind === 'cycle' ? 'Schéma cycle bleu électrique sur fond blanc' : 'Visuel éditorial généré par Gemini'))}
+        ${escapeHtml(s.visualMetaphor || (s.kind === 'cycle' ? 'Schéma cycle bleu électrique sur fond blanc' : s.kind === 'infographic' ? 'Infographie comparative 4 colonnes pastel + citation' : 'Visuel éditorial généré par Gemini'))}
       </div>
     </div>
   `).join('');
@@ -960,7 +1077,7 @@ async function renderThumbs(){
 /* ---------- Batch image generation ---------- */
 async function generateAllMissingImages(){
   if (state.generating) return;
-  const targets = state.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.image && s.kind !== 'cycle' && s.kind !== 'pillars' && s.imagePrompt);
+  const targets = state.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.image && s.kind !== 'cycle' && s.kind !== 'pillars' && s.kind !== 'infographic' && s.imagePrompt);
   if (!targets.length) { setStatus('stage3-status', 'Toutes les images sont déjà prêtes !', 'ok'); return; }
   if (!getKey()) { $('key-dialog').showModal(); return; }
 
