@@ -261,13 +261,21 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
           </div>
         </div>
         <div>
-          <p class="field-label">Nombre de pages</p>
-          <div class="pill-row" id="pills-pages">
-            <button type="button" class="pill" data-val="1" aria-pressed="false">1 page (Visuel)</button>
-            <button type="button" class="pill" data-val="6" aria-pressed="false">6 pages</button>
-            <button type="button" class="pill" data-val="8" aria-pressed="true">8 pages</button>
-            <button type="button" class="pill" data-val="10" aria-pressed="false">10 pages</button>
-          </div>
+          <label class="field-label" for="pages-select">Nombre de pages</label>
+          <select id="pages-select" class="txt">
+            <option value="auto" selected>Auto (le DA choisit)</option>
+            <option value="1">1 page (Visuel unique / Infographie)</option>
+            <option value="3">3 pages</option>
+            <option value="4">4 pages</option>
+            <option value="5">5 pages</option>
+            <option value="6">6 pages</option>
+            <option value="7">7 pages</option>
+            <option value="8">8 pages</option>
+            <option value="9">9 pages</option>
+            <option value="10">10 pages</option>
+            <option value="12">12 pages</option>
+            <option value="15">15 pages</option>
+          </select>
         </div>
         <div>
           <p class="field-label">Style des images</p>
@@ -466,7 +474,7 @@ const state = {
   step: 1,
   idea: '',
   audience: 'Dirigeants et décideurs',
-  pageCount: 8,
+  pageCount: 'auto',
   imageStyle: 'photoreal',
   author: 'Xavier Flauder',
   tagline: 'IA et transformation',
@@ -523,17 +531,23 @@ async function callGeminiBrief(idea, refineNote = ''){
   if (!key) { $('key-dialog').showModal(); throw new Error('Renseignez votre clé gratuite Gemini pour lancer votre Directeur Artistique.'); }
 
   const styleDesc = STYLE_PROMPTS[state.imageStyle] || STYLE_PROMPTS.photoreal;
-  const isOnePage = state.pageCount === 1;
+  const isAuto = state.pageCount === 'auto';
+  const isOnePage = Number(state.pageCount) === 1;
+  const formatInstruction = isAuto
+    ? 'un visuel ou carrousel LinkedIn (4:5) au nombre de pages optimal que TU choisis selon la richesse du sujet (1 page si une infographie ou un visuel fort suffit, sinon entre 5 et 10 pages)'
+    : isOnePage
+      ? 'un VISUEL UNIQUE 1 PAGE (4:5)'
+      : `un carrousel LinkedIn de EXACTEMENT ${state.pageCount} pages`;
   const pageRules = isOnePage
     ? `- Crée EXACTEMENT 1 seule slide autonome, ultra-complète et impactante (pas de "Glissez →", pas de pagination).
 - Si le sujet compare plusieurs options, outils, piliers ou étapes, utilise kind="infographic" et remplis "columns" (tableau de 4 objets { "name", "tag", "items": ["Point 1", "Point 2", "Point 3"], "ideal": "Idéal pour : ..." }) + "quote" (phrase forte).
 - Sinon, utilise kind="photo" ou kind="metrics" avec une métaphore visuelle mémorable et un message clair.`
-    : `- Slide 1 DOIT avoir kind="cover".
-- Dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire." et une métaphore visuelle engageante (ex. post-its ou scène concrète).
+    : `- Si tu crées 1 seule page : pas de pagination, utilise kind="infographic" (avec "columns" + "quote") ou kind="photo"/"metrics".
+- Si tu crées plusieurs pages : Slide 1 DOIT avoir kind="cover", dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire." et une métaphore visuelle engageante.
 - Varie les slides intermédiaires : utilise surtout "photo" (métaphores visuelles fortes), au moins 1 "metrics" (comparaison chiffrée frappante), éventuellement 1 "cycle" (processus en 4 étapes) ou 1 "pillars" (4 points numérotés).`;
 
   const sys = `Tu es un Directeur Artistique éditorial LinkedIn d'exception (niveau magazine, style sobre, ivoire #FAF7F2, bleu nuit #0A1130, bleu électrique #155EEF).
-L'utilisateur veut créer ${isOnePage ? 'un VISUEL UNIQUE 1 PAGE (4:5)' : `un carrousel LinkedIn de EXACTEMENT ${state.pageCount} pages`} pour : "${state.audience}".
+L'utilisateur veut créer ${formatInstruction} pour : "${state.audience}".
 Style visuel souhaité : "${state.imageStyle}".
 
 Renvoie UNIQUEMENT un objet JSON valide (sans markdown, sans texte autour) avec cette structure exacte :
@@ -1189,7 +1203,7 @@ function loadDemo(){
 /* ---------- Events ---------- */
 updateKeyBadge();
 bindPills('pills-audience', v => { state.audience = v; });
-bindPills('pills-pages', v => { state.pageCount = Number(v) || 8; });
+$('pages-select').addEventListener('change', e => { state.pageCount = e.target.value === 'auto' ? 'auto' : (Number(e.target.value) || 'auto'); });
 bindPills('pills-style', v => { state.imageStyle = v; });
 
 document.querySelectorAll('.step-tab').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
