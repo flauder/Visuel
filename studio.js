@@ -145,7 +145,46 @@ else{rect(w*.57,0,w*.43,h,palette.ink);tx(title,m,h*.18,w*.45,h*.52,Math.min(w*.
 function applyPage(p){mutate(()=>{doc.pages[doc.active]=clone(p);selected=null});document.dispatchEvent(new CustomEvent('studio:composition-applied'))}
 function preview(parent,p,label){const b=button('',()=>applyPage(p),'concept'),s=svg('svg',{viewBox:'0 0 '+p.w+' '+p.h});draw(p,s);b.append(s,el('strong',{},label));parent.append(b)}
 function createConcepts(){const brief=$('brief').value;if(!brief.trim()){status('Ajoutez un brief');$('brief').focus();return}const [w,h]=$('format').value.split(',').map(Number),root=$('concept-list');root.replaceChildren();[0,1,2].forEach(i=>preview(root,concept(brief,palettes[i],i,w,h),palettes[i].name));status('3 compositions locales prêtes')}
-function renderTemplates(){const r=$('templates');r.replaceChildren();palettes.forEach((p,i)=>preview(r,concept('Un message qui compte\nUne direction claire\nDes idées concrètes\nUn résultat mémorable',p,i%3,current().w,current().h),p.name))}
+function buildInfographic4Cols(){
+ const W=1080,H=1220,p=page(W,H);p.bg='#FAF8F4';
+ const addR=(x,y,w,h,fill,r=18)=>{const o=shape('rect',x,y,w,h,fill);o.radius=r;p.objects.push(o);return o};
+ const addT=(t,x,y,w,h,sz,fill,wt=400,al='left')=>{const o=textObject(t,x,y,w,h,sz,fill,'Inter',wt);o.align=al;p.objects.push(o);return o};
+ addT('GUIDE PRATIQUE 2026',48,32,340,26,16,'#5B647A',700);
+ addT('ÉCOSYSTÈMES · OUTILS · USAGES',560,32,472,26,15,'#5B647A',600,'right');
+ addT('4 piliers, 4 approches\nLequel est fait pour vous ?',48,70,760,124,48,'#0A1130',800);
+ addT('Comparez chaque option selon vos usages réels pour décider plus vite.',48,200,720,44,19,'#334155',400);
+ const cols=[
+  {bg:'#FFF4EC',pill:'#FDE6D4',accent:'#D9531E',name:'Option 1',sub:'L’expert qui produit',pts:'• Point fort n°1\n• Exécution structurée\n• Projets exigeants',ideal:'Idéal pour : équipes et projets complexes.'},
+  {bg:'#EEF9F4',pill:'#D5F0E3',accent:'#15803D',name:'Option 2',sub:'Le couteau suisse',pts:'• Polyvalence au quotidien\n• Création et synthèse\n• Prise en main rapide',ideal:'Idéal pour : usages variés et polyvalents.'},
+  {bg:'#EFF6FF',pill:'#DBEAFE',accent:'#155EEF',name:'Option 3',sub:'La plateforme intégrée',pts:'• Connecté à vos outils\n• Données et projets\n• Travail collaboratif',ideal:'Idéal pour : équipes déjà équipées.'},
+  {bg:'#F5F0FF',pill:'#E9D5FF',accent:'#6D28D9',name:'Option 4',sub:'Le choix souverain',pts:'• Confidentialité active\n• Contrôle des données\n• Déploiement maîtrisé',ideal:'Idéal pour : organisations sensibles.'}
+ ];
+ const gap=14,cw=(W-96-3*gap)/4,cy=264,ch=610;
+ cols.forEach((c,i)=>{
+  const x=48+i*(cw+gap);
+  addR(x,cy,cw,ch,c.bg,20);
+  addT(c.name,x+16,cy+22,cw-32,36,24,'#0A1130',800);
+  addR(x+12,cy+70,cw-24,38,c.pill,10);
+  addT(c.sub,x+18,cy+78,cw-36,26,14,c.accent,700,'center');
+  addT(c.pts,x+16,cy+130,cw-32,290,16,'#1E293B',500);
+  addR(x+12,cy+ch-136,cw-24,122,c.pill,14);
+  addT(c.ideal,x+20,cy+ch-124,cw-40,104,14,'#0A1130',600);
+ });
+ addR(48,898,648,188,'#FFFFFF',20);
+ addT('L’évolution\nclé',68,948,140,86,22,'#0A1130',800);
+ [['2024','Répondre'],['2025','Assister'],['2026','Agir'],['2027','Orchestrer']].forEach(([yr,lb],i)=>{
+  const tx=222+i*116;
+  const dot=shape('ellipse',tx+34,932,14,14,i===2?'#D97706':'#94A3B8');p.objects.push(dot);
+  addT(yr,tx,956,84,26,18,i===2?'#D97706':'#0A1130',800,'center');
+  addT(lb,tx-8,988,100,48,14,'#475569',500,'center');
+ });
+ addR(712,898,320,188,'#0A1130',20);
+ addT('« La bonne solution est celle qui correspond le mieux à votre façon de travailler. »',734,926,276,140,19,'#FFFFFF',600);
+ addR(48,1110,984,68,'#FFF4EC',34);
+ addT('Comparez les options sur vos usages réels avant de décider.',80,1130,920,34,20,'#0A1130',700,'center');
+ return p;
+}
+function renderTemplates(){const r=$('templates');r.replaceChildren();preview(r,buildInfographic4Cols(),'Infographie 4 colonnes pastel (Guide)');palettes.forEach((p,i)=>preview(r,concept('Un message qui compte\nUne direction claire\nDes idées concrètes\nUn résultat mémorable',p,i%3,current().w,current().h),p.name))}
 let projectOpening=false;
 async function openSavedProject(p){
  if(projectOpening||p.id===doc.id)return;

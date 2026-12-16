@@ -255,7 +255,14 @@
   science:'Comment fonctionne une intelligence artificielle ?\nElle analyse des informations.\nElle propose des réponses.\nSes résultats doivent être vérifiés.',
   story:'Le futur du travail en quatre idées.\nComprendre les outils.\nChoisir ce que l’on délègue.\nGarder la responsabilité humaine.\nMesurer les résultats.'
  };
- $('nav-create').addEventListener('click',()=>move(0));
+ $('nav-create').addEventListener('click',()=>{
+  if(state.step===0){
+   if($('source-content').value.trim())submit();
+   else{error('Écrivez ou dictez votre idée ci-dessus, puis touchez « Créer trois propositions ».');$('source-content').focus()}
+   return;
+  }
+  move(0);
+ });
  $('nav-inspire').addEventListener('click',()=>inspiration.showModal());
  $('inspiration-close').addEventListener('click',()=>inspiration.close());
  document.querySelectorAll('[data-inspiration]').forEach(b=>b.addEventListener('click',()=>{

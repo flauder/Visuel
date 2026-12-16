@@ -40,10 +40,10 @@ const testable=cinema.slice(0,cutoff).replace('(()=>{','return (()=>{')+
 const engine=vm.runInNewContext('(function(){'+testable+'})()',{document:{},page,shape,textObject,lines,measure});
 
 test('one Executive Editorial palette and exactly six named archetypes',()=>{
- assert.equal(engine.styles[0].name,'Éditorial Exécutif (Blanc & Bleu profond)');
- assert.equal(engine.styles[0].bg,'#FFFFFF');
- assert.equal(engine.styles[0].ink,'#0B132B');
- assert.equal(engine.styles[0].accent,'#1D5BFF');
+ assert.equal(engine.styles[0].name,'Signature Ivoire & Bleu nuit');
+ assert.equal(engine.styles[0].bg,'#FAF7F2');
+ assert.equal(engine.styles[0].ink,'#0A1130');
+ assert.equal(engine.styles[0].accent,'#155EEF');
  assert.equal(engine.layouts.length,6);
  assert.deepEqual(Array.from(engine.layouts),[
  'Couverture éditoriale','Comparaison Avant / Après','Grille 4 piliers numérotés',
@@ -78,7 +78,7 @@ test('photo archetype stores a real replaceable slot without inventing image pix
 });
 test('cycle has blue vectors and explicit human validation',()=>{
  const p=engine.buildCinema({title:'Notre méthode',copy:['Une décision vérifiée'],layout:3,w:1080,h:1350});
- assert.ok(p.objects.filter(o=>o.type==='line'&&o.fill==='#1D5BFF').length>=8);
+ assert.ok(p.objects.filter(o=>o.type==='line'&&o.fill==='#155EEF').length>=8);
  assert.ok(p.objects.some(o=>o.type==='text'&&o.text==='Terminé : à vous de valider'));
 });
 test('closing slide has a dark call-to-action bar',()=>{
