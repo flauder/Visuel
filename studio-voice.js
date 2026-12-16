@@ -1,6 +1,6 @@
 'use strict';
-/* Dictée native : aucune clé API, aucun enregistrement audio par Studio.
-   Le navigateur peut utiliser son propre service distant de reconnaissance. */
+/* Dictée locale uniquement lorsqu'elle est prise en charge par le navigateur.
+   Aucun service vocal distant autorisé par le code de Studio. */
 (()=>{
 const get=id=>document.getElementById(id);
 const btn=get('voice-start'),label=get('voice-label'),brief=get('brief'),panel=get('voice-panel'),preview=get('voice-preview'),stopBtn=get('voice-stop'),cancelBtn=get('voice-cancel'),status=get('voice-status');
@@ -40,9 +40,13 @@ function start(){
  if(session)return;
  if(!Recognition){tell('Reconnaissance vocale indisponible dans ce navigateur. Utilisez Chrome ou Edge compatible, ou la dictée de votre clavier.');return}
  if(!window.isSecureContext){tell('Le microphone nécessite HTTPS ou localhost.');return}
- if(!navigator.onLine){tell('La reconnaissance vocale peut nécessiter Internet. Reconnectez-vous pour dicter.');return}
+ // Pas de dépendance à navigator.onLine : le moteur doit fonctionner localement.
  let rec;
  try{rec=new Recognition()}catch{tell('Impossible d’initialiser la reconnaissance vocale.');return}
+ if(!('processLocally' in rec)){
+  tell('Dictée locale non disponible dans ce navigateur. Utilisez le clavier ou sa fonction hors ligne.');return;
+ }
+ rec.processLocally=true;
  const s={rec,transcript:'',finalText:'',stopping:false,timer:null,error:null};
  rec.lang='fr-FR';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
  rec.onstart=()=>{if(session!==s)return;tell('Micro actif. Décrivez le contenu, le style, les couleurs et le format souhaités.');render(s)};
