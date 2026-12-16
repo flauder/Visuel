@@ -148,7 +148,7 @@
 .aurora-editor nav button,.aurora-editor nav a{color:var(--ed-muted)}
 .aurora-editor nav .active,.aurora-editor button[aria-current=page]{color:var(--ed-blue);background:var(--ed-pale)}
 .aurora-editor .workspace{background:var(--ed-paper);color:var(--ed-ink)}
-.aurora-editor #viewport{background-color:var(--ed-surface);background-image:radial-gradient(#DCE3ED 1px,transparent 1px)}
+.aurora-editor #viewport{background-color:var(--ed-surface);background-image:none}
 .aurora-editor #stage-wrap{box-shadow:0 3px 14px #0B132B12;border:1px solid var(--ed-line)}
 .aurora-editor .concept{border:1px solid var(--ed-line);background:#fff;box-shadow:none}
 .aurora-editor .concept:hover{border-color:#8CA5D5}
