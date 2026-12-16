@@ -78,7 +78,12 @@ function syncEditorialPagination(){
  const count=doc.pages.length;
  for(let i=0;i<count;i++){
   const p=doc.pages[i];if(!p.editorial)continue;
-  for(const o of p.objects){if(o.editorialRole==='pagination')o.text=String(i+1)+' / '+String(count)}
+  const existing=p.objects.find(o=>o.editorialRole==='pagination');
+  if(count<=1){if(existing)p.objects=p.objects.filter(o=>o.editorialRole!=='pagination');continue}
+  if(existing){existing.text=String(i+1)+' / '+String(count);continue}
+  const U=Math.min(p.w,p.h),m=U*.065,number=textObject(String(i+1)+' / '+String(count),
+   p.w-m-U*.17,m*.53,U*.17,U*.033,U*.02,'#64748B','Inter',700);
+  number.align='right';number.editorialRole='pagination';p.objects.push(number);
  }
 }
 function render(){syncEditorialPagination();const p=current();$('name').value=doc.name;draw(p,$('stage'),true);fit();renderProps();renderLayers();renderPages();$('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;const o=obj();['delete','duplicate','raise','lower'].forEach(id=>$(id).disabled=!o||o.locked);document.dispatchEvent(new CustomEvent('studio:render'))}
