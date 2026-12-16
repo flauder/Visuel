@@ -100,6 +100,7 @@ function promptPhoto(o){
  selected=o.id;status('Choisissez une photographie sur votre appareil.');$('photo-replace').click();
  return true;
 }
+window.studioOpenPhotoSlot=promptPhoto;
 $('photo-replace').addEventListener('change',e=>{
  const file=e.target.files?.[0];e.target.value='';if(!file||!pendingPhoto)return;
  const target=pendingPhoto;pendingPhoto=null;
