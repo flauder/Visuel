@@ -10,8 +10,8 @@ const EDITORIAL=Object.freeze({
 });
 const styles=[
  EDITORIAL,
- {name:'Éditorial Papier — blanc cassé',...EDITORIAL,bg:'#F9F9FB',soft:'#F2F4F8'},
- {name:'Éditorial Contraste — titres affirmés',...EDITORIAL,bg:'#FFFFFF',soft:'#EAF0FF'}
+ {...EDITORIAL,name:'Éditorial Papier — blanc cassé',bg:'#F9F9FB',soft:'#F2F4F8'},
+ {...EDITORIAL,name:'Éditorial Contraste — titres affirmés',bg:'#FFFFFF',soft:'#EAF0FF'}
 ];
 const layouts=[
  'Couverture éditoriale','Comparaison Avant / Après','Grille 4 piliers numérotés',
