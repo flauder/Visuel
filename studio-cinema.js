@@ -254,11 +254,33 @@ function expressSplit(text){
 function editorialSequence(f,variant=0){
  const messages=f.copy.filter(Boolean);
  if(messages.length>144)throw Error('Trop de contenu : 144 blocs maximum par projet.');
- const chunks=[];for(let i=0;i<messages.length;i+=3)chunks.push(messages.slice(i,i+3));
+ const requested=Number.isInteger(f.guide?.targetPages)?f.guide.targetPages:0;
+ const angle=f.guide?.angle||'auto';
+ let chunks=[];
+ if(requested>=3&&requested<=50){
+  const slots=requested-2;
+  const perPage=Math.max(1,Math.ceil(messages.length/slots));
+  if(perPage<=4){
+   for(let i=0;i<slots;i++){
+    const slice=messages.slice(i*perPage,(i+1)*perPage);
+    chunks.push(slice.length?slice:['Point clé '+(i+1)+' à personnaliser']);
+   }
+  }else{
+   for(let i=0;i<messages.length;i+=3)chunks.push(messages.slice(i,i+3));
+  }
+ }else{
+  for(let i=0;i<messages.length;i+=3)chunks.push(messages.slice(i,i+3));
+ }
  if(chunks.length+2>50)throw Error('50 pages maximum. Divisez le projet.');
  const count=chunks.length+2,base={...f,style:f.style||EDITORIAL,theme:f.title,author:f.author||''};
  const pages=[buildCinema({...base,layout:0,copy:[],variant,pageNumber:1,pageCount:count})];
- const archetypes=variant===1?[2,4,1,3,4]:variant===2?[1,4,2,4,3]:[4,2,1,4,3];
+ const byAngle={
+  photo:[4,4,4,4,4],
+  compare:[1,4,1,4,1],
+  pillars:[2,4,2,4,2],
+  method:[3,4,2,3,4]
+ };
+ const archetypes=byAngle[angle]||(variant===1?[2,4,1,3,4]:variant===2?[1,4,2,4,3]:[4,2,1,4,3]);
  for(let i=0;i<chunks.length;i++){
   const group=chunks[i],raw=archetypes[i%archetypes.length];
   const layout=raw===3&&group.length>2?2:raw;
@@ -269,7 +291,7 @@ function editorialSequence(f,variant=0){
 }
 function expressPlans(f,choice,round=0){
  const base={...f,style:EDITORIAL,author:f.author||''};
- const forceSeries=!!(f.forceSeries||f.guide?.medium==='carrousel'||f.copy.length>4);
+ const forceSeries=!!(f.forceSeries||f.guide?.medium==='carrousel'||f.guide?.medium==='presentation'||(f.guide?.targetPages||0)>=3||f.copy.length>4);
  const variants=[0,1,2];
  return variants.map((variant,i)=>{
   const v=(variant+round)%3;

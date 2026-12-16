@@ -48,12 +48,12 @@
   {id:'mood',title:'Quelle ambiance vous ressemble ?',subtitle:'Touchez un univers. Il influencera vos trois propositions.',eyebrow:'LA DIRECTION ARTISTIQUE'}
  ];
  const TOTAL=QUESTIONS.length+2;
- const state={step:0,quickGoal:false,quickFormat:true,author:'',answers:{audience:'',goal:'',medium:'carrousel',mood:'auto'}};
+ const state={step:0,quickGoal:false,quickFormat:true,targetPages:0,angle:'auto',author:'',answers:{audience:'',goal:'',medium:'carrousel',mood:'auto'}};
  let isBusy=false,recognition=null,originalSpeech='',speechHadResult=false,afterVoice=null;
  function text(s){return String(s??'')}
  function labelFor(key,val){const match=OPTIONS[key].find(x=>x.id===val);return match?.label||(val||'Studio choisira')}
- function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,quickGoal:state.quickGoal,quickFormat:state.quickFormat,author:state.author,answers:state.answers,content:$('source-content').value}))}catch{}}
- function restoreDraft(){try{const data=JSON.parse(sessionStorage.getItem(STORE_DRAFT)||'null');if(!data||typeof data!=='object')return;if(typeof data.content==='string')$('source-content').value=data.content.slice(0,MAX_CONTENT);for(const q of QUESTIONS){if(typeof data.answers?.[q.id]==='string')state.answers[q.id]=data.answers[q.id].slice(0,100)}state.step=Number.isInteger(data.step)?Math.max(0,Math.min(TOTAL-1,data.step)):0;state.quickGoal=data.quickGoal===true;state.quickFormat=data.quickFormat===true;state.author=typeof data.author==='string'?data.author.slice(0,90):'';$('author').value=state.author}catch{}}
+ function saveDraft(){try{sessionStorage.setItem(STORE_DRAFT,JSON.stringify({step:state.step,quickGoal:state.quickGoal,quickFormat:state.quickFormat,targetPages:state.targetPages,angle:state.angle,author:state.author,answers:state.answers,content:$('source-content').value}))}catch{}}
+ function restoreDraft(){try{const data=JSON.parse(sessionStorage.getItem(STORE_DRAFT)||'null');if(!data||typeof data!=='object')return;if(typeof data.content==='string')$('source-content').value=data.content.slice(0,MAX_CONTENT);for(const q of QUESTIONS){if(typeof data.answers?.[q.id]==='string')state.answers[q.id]=data.answers[q.id].slice(0,100)}state.step=Number.isInteger(data.step)?Math.max(0,Math.min(TOTAL-1,data.step)):0;state.quickGoal=data.quickGoal===true;state.quickFormat=data.quickFormat===true;state.targetPages=Number.isInteger(data.targetPages)?Math.max(0,Math.min(50,data.targetPages)):0;state.angle=['auto','photo','compare','pillars','method'].includes(data.angle)?data.angle:'auto';state.author=typeof data.author==='string'?data.author.slice(0,90):'';$('author').value=state.author}catch{}}
  function error(message){$('error').textContent=message;$('error').hidden=!message}
  function updateContent(){const n=$('source-content').value.length;$('char-count').textContent=n+' caractère'+(n>1?'s':'');saveDraft()}
  function activeQuestion(){return QUESTIONS[state.step-1]||null}
@@ -127,6 +127,8 @@
   if(document.body?.dataset)document.body.dataset.step=String(s);
   document.querySelectorAll('[data-quick-goal]').forEach(b=>b.setAttribute('aria-pressed',String(state.answers.goal===b.dataset.quickGoal)));
   document.querySelectorAll('[data-quick-format]').forEach(b=>b.setAttribute('aria-pressed',String(state.answers.medium===b.dataset.quickFormat)));
+  document.querySelectorAll('[data-quick-angle]').forEach(b=>b.setAttribute('aria-pressed',String(state.angle===b.dataset.quickAngle)));
+  document.querySelectorAll('[data-quick-pages]').forEach(b=>b.setAttribute('aria-pressed',String(state.targetPages===Number(b.dataset.quickPages))));
   $('content-step').hidden=s!==0;
   $('question-step').hidden=!question;
   $('review-step').hidden=!review;
@@ -167,6 +169,8 @@
    createdAt:Date.now(),
    content:$('source-content').value.trim(),
    author:state.author.trim().slice(0,90),
+   targetPages:state.targetPages||0,
+   angle:state.angle||'auto',
    context:{...state.answers}
   };
   try{sessionStorage.setItem(STORE_PENDING,JSON.stringify(payload));sessionStorage.removeItem(STORE_DRAFT);location.assign('./studio.html?guided=1')}
@@ -247,6 +251,16 @@
   state.quickGoal=!!state.answers.goal;
   saveDraft();
   document.querySelectorAll('[data-quick-goal]').forEach(chip=>chip.setAttribute('aria-pressed',String(state.answers.goal===chip.dataset.quickGoal)));
+ }));
+ document.querySelectorAll('[data-quick-angle]').forEach(b=>b.addEventListener('click',()=>{
+  state.angle=b.dataset.quickAngle||'auto';
+  saveDraft();
+  document.querySelectorAll('[data-quick-angle]').forEach(chip=>chip.setAttribute('aria-pressed',String(state.angle===chip.dataset.quickAngle)));
+ }));
+ document.querySelectorAll('[data-quick-pages]').forEach(b=>b.addEventListener('click',()=>{
+  state.targetPages=Number(b.dataset.quickPages)||0;
+  saveDraft();
+  document.querySelectorAll('[data-quick-pages]').forEach(chip=>chip.setAttribute('aria-pressed',String(state.targetPages===Number(chip.dataset.quickPages))));
  }));
  const inspiration=$('inspiration-dialog');
  const samples={
