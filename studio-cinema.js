@@ -241,39 +241,54 @@ function expressSplit(text){
  if(parts.length>144)throw Error('Plus de 144 blocs : divisez le brief en plusieurs projets.');
  return{title,copy:parts};
 }
+/* Content-preserving local storyboard. One cover, 0..48 content pages, one CTA.
+ * All user messages are partitioned exactly once across detail pages.
+ * The CTA may echo messages; it never replaces or removes the source detail.
+ */
+function editorialSequence(f,variant=0){
+ const messages=f.copy.filter(Boolean);
+ if(messages.length>144)throw Error('Trop de contenu : 144 blocs maximum par projet.');
+ const chunks=[];for(let i=0;i<messages.length;i+=3)chunks.push(messages.slice(i,i+3));
+ if(chunks.length+2>50)throw Error('50 pages maximum. Divisez le projet.');
+ const count=chunks.length+2,base={...f,style:f.style||EDITORIAL,theme:f.title,author:f.author||''};
+ const pages=[buildCinema({...base,layout:0,copy:[],variant,pageNumber:1,pageCount:count})];
+ const archetypes=variant===1?[2,4,1,3,4]:variant===2?[1,4,2,4,3]:[4,2,1,4,3];
+ for(let i=0;i<chunks.length;i++){
+  const group=chunks[i],raw=archetypes[i%archetypes.length];
+  const layout=raw===3&&group.length>2?2:raw;
+  pages.push(buildCinema({...base,layout,copy:group,pageNumber:i+2,pageCount:count}));
+ }
+ pages.push(buildCinema({...base,layout:5,copy:messages.slice(-4),pageNumber:count,pageCount:count}));
+ return pages;
+}
 function expressPlans(f,choice,round=0){
- const suggested=Number.isInteger(f.suggestedStyle)?f.suggestedStyle:0;
- const guide=f.guide||null;
- const mood={
- premium:[3,0,8,11],modern:[9,7,11,3],impact:[10,4,6,8],
- minimal:[11,3,7,0],future:[9,1,6,8],nature:[12,5,2,3],warm:[10,5,3,2]
- };
- const audiences={clients:[0,3,5],professionnels:[3,7,0],equipe:[3,1,2],public:[1,3,0]};
- const recommended=mood[guide?.mood]||audiences[guide?.audience]||[suggested,3,1];
- const base=[...new Set([...recommended,suggested,3,1,0,4,5,6,7,2])];
- const offset=round===0?0:(round*2)%base.length;
- const styleSet=choice==='auto'?[0,1,2].map(i=>base[(i+offset)%base.length]):[Number(choice),Number(choice),Number(choice)];
- const one=f.copy.length<=3&&(!f.forceSeries||!f.copy.length);
- const byGoal={informer:[3,6,2],convaincre:[0,2,5],inspirer:[1,0,3],former:[4,3,6]};
- const preferred=byGoal[guide?.goal]||[0,3,2];
- return styleSet.map((index,i)=>{const s=styles[index],firstLayout=(preferred[i]+round*2)%8,detailLayouts=[3,4,6,5];const cfg={...f,style:s};let pages;
- if(one)pages=[buildCinema({...cfg,layout:firstLayout})];
- else{pages=[buildCinema({...cfg,layout:firstLayout,copy:[]})];for(let k=0;k<f.copy.length;k+=3){pages.push(buildCinema({...cfg,layout:detailLayouts[(k/3+i)%detailLayouts.length],copy:f.copy.slice(k,k+3),kicker:'PARTIE '+String(k/3+1).padStart(2,'0')}))}}
- return{label:choice==='auto'?s.name.replace(/^\d+\s*\/\s*/,''):layouts[firstLayout],pages,guide};
- })
+ const base={...f,style:EDITORIAL,author:f.author||''};
+ const forceSeries=!!(f.forceSeries||f.guide?.medium==='carrousel'||f.copy.length>4);
+ const variants=[0,1,2];
+ return variants.map((variant,i)=>{
+  const v=(variant+round)%3;
+  let pages;
+  if(forceSeries)pages=editorialSequence(base,v);
+  else{
+   const kind=[0,2,1][v];
+   pages=[buildCinema({...base,layout:kind,copy:f.copy,pageNumber:1,pageCount:1,variant:v})];
+  }
+  return{label:['Couverture éditoriale','Composition structurée','Comparaison précise'][v],
+   pages,guide:f.guide||null,author:f.author||'',variant:v};
+ });
 }
 function expressInfer(raw){
  const s=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- const format=/\b(story|reel|tiktok|9\s*:\s*16)\b/.test(s)?'1080,1920':/\b(carrousel|carousel|linkedin|instagram|affiche|poster|4\s*:\s*5)\b/.test(s)?'1080,1350':/\b(a4|fiche|imprimer)\b/.test(s)?'794,1123':/\b(carre|1\s*:\s*1)\b/.test(s)?'1080,1080':/\b(21\s*:\s*9|2[.,]35\s*:\s*1)\b/.test(s)?'1920,816':'1600,900';
- const suggestedStyle=/\b(bleu nuit|technolog|futur|scientifique|digital|numerique|ia)\w*/.test(s)?1:/\b(ivoire|magazine|editorial|minimaliste|sobre)\b/.test(s)?3:/\b(rouge|dramatique|noir)\b/.test(s)?4:/\b(chaud|desert|terre|sable)\b/.test(s)?5:/\b(neon|violet)\b/.test(s)?6:/\b(data|statistique|chiffre|rapport)\w*/.test(s)?7:0;
+ const format=/\b(story|reel|tiktok|9\s*:\s*16)\b/.test(s)?'1080,1920':/\b(carrousel|carousel|linkedin|instagram|affiche|poster|4\s*:\s*5)\b/.test(s)?'1080,1350':/\b(a4|fiche|imprimer)\b/.test(s)?'794,1123':/\b(carre|1\s*:\s*1)\b/.test(s)?'1080,1080':/\b(21\s*:\s*9|2[.,]35\s*:\s*1)\b/.test(s)?'1920,816':'1080,1350';
+ const suggestedStyle=0; // Default: Editorial Executive, never a decorative neon palette.
  const forceSeries=/\b(carrousel|carousel|diaporama|slides|presentation multipage)\b/.test(s);
  return{format,suggestedStyle,forceSeries};
 }
-function expressInput(){const raw=get('brief').value;const info=expressSplit(raw);if(!info)throw Error('Écrivez ou dictez votre idée.');const inferred=expressInfer(raw);const chosen=get('format').value;const [w,h]=(chosen==='auto'?inferred.format:chosen).split(',').map(Number);const guide=window.STUDIO_GUIDE_CONTEXT||null;return{...info,...inferred,forceSeries:inferred.forceSeries||guide?.medium==='carrousel',w,h,kicker:'',guide}}
+function expressInput(){const raw=get('brief').value;const info=expressSplit(raw);if(!info)throw Error('Écrivez ou dictez votre idée.');const inferred=expressInfer(raw);const chosen=get('format').value;const [w,h]=(chosen==='auto'?inferred.format:chosen).split(',').map(Number);const guide=window.STUDIO_GUIDE_CONTEXT||null;return{...info,...inferred,forceSeries:inferred.forceSeries||guide?.medium==='carrousel'||info.copy.length>4,w,h,kicker:'',guide,author:String(window.STUDIO_GUIDE_AUTHOR||get('cinema-author').value||'').trim().slice(0,90)}}
 let remixRound=0;
 function simpleScreen(results){get('simple-compose').hidden=results;get('simple-results').hidden=!results;get('library').scrollTop=0;}
 let expressBusy=false;
-async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status'),main=document.querySelector('main'),header=document.querySelector('header');main.inert=true;header.inert=true;try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);doc.creativeBrief=plan.guide?{...plan.guide}:null;selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');document.dispatchEvent(new CustomEvent('studio:creation-ready'))}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false;main.inert=false;header.inert=false}}
+async function expressUse(plan,title){if(expressBusy)return;expressBusy=true;const msg=get('express-status'),main=document.querySelector('main'),header=document.querySelector('header');main.inert=true;header.inert=true;try{const old=clone(doc);await writeQueue;await writeProject(old);projectCache=[old,...projectCache.filter(p=>p.id!==old.id)];doc=fresh();doc.name=title;doc.pages=clone(plan.pages);doc.author=plan.author||'';doc.creativeBrief=plan.guide?{...plan.guide}:null;selected=null;undoStack=[];redoStack=[];changed();msg.textContent='Projet créé : '+doc.pages.length+' page(s). Modifiez les éléments directement.';status('Nouvelle création prête');document.dispatchEvent(new CustomEvent('studio:creation-ready'))}catch(e){msg.textContent='Impossible de sauvegarder le projet courant : '+e.message+'. Exportez-le en JSON avant de réessayer.'}finally{expressBusy=false;main.inert=false;header.inert=false}}
 async function expressGenerate(){const msg=get('express-status'),root=get('concept-list'),b=get('concepts');if(expressBusy)return;root.replaceChildren();b.disabled=true;try{const f=expressInput();await document.fonts.ready;const plans=expressPlans(f,get('express-style').value,remixRound);for(const [i,plan] of plans.entries()){const item=button('',()=>expressUse(plan,f.title),'concept'),s=svg('svg');draw(plan.pages[0],s);item.append(s);if(i===0)item.append(el('div',{class:'simple-recommended'},'Suggestion'));item.append(el('strong',{},plan.label),el('small',{},plan.pages.length+' page(s) · toucher pour modifier'));root.append(item)}msg.textContent='3 propositions locales. '+(plans[0].pages.length>1?'Tous les messages sont répartis sur '+plans[0].pages.length+' pages.':'Choisissez votre direction visuelle.');simpleScreen(true);status('Propositions prêtes');galleryUpdate();document.dispatchEvent(new CustomEvent('studio:proposals-ready'))}catch(e){msg.textContent=e.message;status(e.message)}finally{b.disabled=false}}
 
 /* Accessible carousel, powered by existing vector previews. */
