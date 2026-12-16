@@ -193,3 +193,66 @@ window.addEventListener('resize',fit);if(typeof ResizeObserver!=='undefined')new
 async function initialize(){document.querySelector('main').inert=true;try{await Promise.all([document.fonts.load('400 20px Inter'),document.fonts.load('700 20px Inter')]);await document.fonts.ready;const db=await database();const [stored,assets]=await Promise.all([readAll(db,'projects'),readAll(db,'assets')]);assets.forEach(a=>{if(safeImage(a.src))images.set(a.id,a.src)});projectCache=stored;let legacy=[];try{legacy=JSON.parse(localStorage.getItem(KEY)||'[]')}catch{}if(Array.isArray(legacy)&&legacy.length){for(const p of legacy){if(projectCache.some(x=>x.id===p.id))continue;try{const d=normalizeDoc(p);d.id=p.id;d.active=clamp(Number(p.active)||0,0,d.pages.length-1);await writeProject(d);projectCache.push(d)}catch{status('Un ancien projet nécessite un export manuel')}}}const last=localStorage.getItem('studio.v2.last'),p=projectCache.find(x=>x.id===last)||projectCache[0];if(p){doc=normalizeDoc(p);doc.id=p.id;doc.active=clamp(Number(p.active)||0,0,doc.pages.length-1)}else doc.pages=[concept('Le design commence ici.\nUn message clair\nUne composition maîtrisée\nUne identité reconnaissable',palettes[0],1,1600,900)];status('Prêt')}catch(e){status('Initialisation : '+e.message)}finally{document.querySelector('main').inert=false;render();renderTemplates();renderProjects();document.dispatchEvent(new CustomEvent('studio:ready'))}}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>status('Mode hors ligne indisponible'));
 initialize();
+(function initGeminiImage(){
+ const KEY_STORE='studio.v4.geminiKey',MODEL='gemini-2.5-flash-image';
+ const keyInput=$('gemini-api-key'),btn=$('express-gemini-generate'),out=$('gemini-status');
+ if(!keyInput||!btn)return;
+ const setMsg=m=>{if(out)out.textContent=m||''};
+ try{keyInput.value=localStorage.getItem(KEY_STORE)||''}catch{}
+ keyInput.addEventListener('input',()=>{try{const v=keyInput.value.trim();if(v)localStorage.setItem(KEY_STORE,v);else localStorage.removeItem(KEY_STORE)}catch{}});
+ function buildPrompt(){
+  const existing=($('express-image-prompt')?.value||'').trim();
+  if(existing)return existing;
+  const pageText=current().objects.filter(o=>o.type==='text'&&!o.photoHintFor&&o.text).map(o=>o.text.trim()).slice(0,3).join(' — ');
+  const subject=($('brief')?.value||'').trim()||pageText||doc.name||'executive business strategy';
+  return `Ultra photorealistic editorial photograph illustrating: "${subject.slice(0,220)}", natural soft light, 35mm lens, shallow depth of field, clean composition, no text, high detail`;
+ }
+ function applyImage(dataUrl){
+  if(!safeImage(dataUrl))throw Error('Image renvoyée invalide.');
+  const p=current();
+  const sel=obj();
+  const slot=(sel&&(sel.photoSlot||sel.photoSource))?sel:p.objects.find(o=>o.photoSlot||o.photoSource);
+  if(slot){
+   mutate(()=>{
+    slot.type='image';slot.assetId=storeImage(dataUrl);slot.fit='cover';
+    slot.radius=Math.min(slot.radius||20,slot.w/2,slot.h/2);
+    slot.photoSlot=false;slot.photoSource=true;
+    p.objects=p.objects.filter(o=>o.photoHintFor!==slot.id);
+    selected=slot.id;
+   });
+  }else{
+   add('image',dataUrl);
+  }
+  document.dispatchEvent(new CustomEvent('studio:asset-added'));
+ }
+ btn.addEventListener('click',async()=>{
+  const key=keyInput.value.trim();
+  if(!key){setMsg('Renseignez votre clé API gratuite Google AI Studio (aistudio.google.com).');keyInput.focus();return}
+  btn.disabled=true;setMsg('Génération de l’image avec Gemini en cours…');status('Génération Gemini…');
+  try{
+   const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(key)}`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:[{text:buildPrompt()}]}],generationConfig:{responseModalities:['IMAGE']}})
+   });
+   if(!res.ok){
+    if(res.status===429)throw Error('Quota gratuit Gemini atteint (429). Réessayez plus tard.');
+    if(res.status===401||res.status===403)throw Error('Clé API Gemini invalide ou refusée ('+res.status+').');
+    throw Error('Erreur API Gemini ('+res.status+').');
+   }
+   const data=await res.json();
+   const parts=data?.candidates?.[0]?.content?.parts||[];
+   const imgPart=parts.find(x=>x.inlineData?.data);
+   if(!imgPart)throw Error('Gemini n’a pas renvoyé d’image pour ce sujet.');
+   const mime=imgPart.inlineData.mimeType||'image/png';
+   applyImage(`data:${mime};base64,${imgPart.inlineData.data}`);
+   setMsg('Image générée par Gemini et intégrée au visuel.');
+   status('Image Gemini intégrée.');
+  }catch(e){
+   setMsg(e.message||'Échec de la génération Gemini.');
+   status('Échec Gemini.');
+  }finally{
+   btn.disabled=false;
+  }
+ });
+})();
