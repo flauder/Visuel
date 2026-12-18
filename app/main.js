@@ -9,8 +9,10 @@ import { saveProjectState, loadProjectState, compressImageDataUrl } from './stor
 import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, safeJsonParse, MAX_IMPORTED_SLIDES } from './engine/normalize.js';
 import { preloadLexicon } from './engine/semantic.js';
 import { analyzeDeck } from './engine/narrative.js';
+import { preloadMetaphors, generateConceptsForDeck } from './engine/creative.js';
 
 preloadLexicon().catch(() => {});
+preloadMetaphors().catch(() => {});
 
 const CHART_KINDS = ['radar', 'bar', 'line', 'donut'];
 const LIST_KINDS = ['pillars', 'timeline'];
@@ -623,6 +625,7 @@ function loadDemo() {
     { kind: 'metrics', title: 'Qu’est-ce que ça\nvous rapporte ?', caption: '30 minutes gagnées sur vos e-mails. À comparer au coût des tokens.', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', dataSource: 'user', visualMetaphor: 'Deux chronomètres bleu nuit côte à côte à 45 min et 15 min.', imagePrompt: 'Minimalist 3D studio render of two matte deep navy analog stopwatches side by side on a warm cream stone surface, electric blue dials showing 45 minutes and 15 minutes, soft natural shadows' },
     { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Post-it jaune entouré de 4 tâches automatisables sur mur crème.', imagePrompt: 'Ultra photorealistic warm cream wall with sunlit plant shadows, minimalist arrangement of one large yellow sticky note surrounded by four small pastel blue and cream blank sticky notes, clean studio photo, no text' }
   ], { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone });
+  state.slides = generateConceptsForDeck(state.slides, { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone });
   state.active = 0;
   saveLocal(true);
   renderDaBox();

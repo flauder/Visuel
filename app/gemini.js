@@ -4,6 +4,7 @@
 
 import { normalizeDeckPayload, safeJsonParse, MAX_GENERATED_SLIDES } from './engine/normalize.js';
 import { analyzeDeck } from './engine/narrative.js';
+import { generateConceptsForDeck, mergeGeminiConcepts } from './engine/creative.js';
 
 const KEY_STORAGE = 'studio.geminiKey';
 const LEGACY_KEYS = ['studio.da.geminiKey', 'studio.v4.geminiKey', 'studio-executif-gemini-key'];
@@ -162,12 +163,15 @@ ${pageRules}
   if (!match) throw new Error('Format JSON inattendu renvoyé par Gemini.');
   const parsed = safeJsonParse(match[0], 'Réponse DA Gemini');
   const normalized = normalizeDeckPayload(parsed, { maxSlides: MAX_GENERATED_SLIDES, label: 'Réponse DA Gemini' });
-  const enrichedSlides = analyzeDeck(normalized.slides, {
-    theme: parsed.theme || idea.slice(0, 48),
-    audience,
-    objective,
-    tone
-  });
+  const enrichedSlides = generateConceptsForDeck(
+    analyzeDeck(normalized.slides, {
+      theme: parsed.theme || idea.slice(0, 48),
+      audience,
+      objective,
+      tone
+    }),
+    { theme: parsed.theme || idea.slice(0, 48), audience, objective, tone }
+  );
   return { ...normalized, slides: enrichedSlides, mode: 'gemini' };
 }
 
@@ -613,7 +617,7 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
     imagePrompt: `${styleDesc}. Minimalist warm architectural composition, clean studio photo`, image: ''
   });
 
-  const enrichedSlides = analyzeDeck(rawSlides, ctx);
+  const enrichedSlides = generateConceptsForDeck(analyzeDeck(rawSlides, ctx), ctx);
 
   return {
     mode: 'local',
@@ -627,4 +631,41 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
     ],
     slides: enrichedSlides
   };
+}
+
+/* EF-08: Single batched Gemini call to propose 3 original concepts per slide with automatic local fallback */
+export async function generateDeckConceptsWithGemini(slides, context = {}) {
+  const localDeck = generateConceptsForDeck(slides, context);
+  const key = getGeminiKey();
+  if (!key || !localDeck.length) return localDeck;
+  try {
+    const prompt = `Pour chaque slide ci-dessous (public: ${context.audience || 'Dirigeants'}, objectif: ${context.objective || 'expliquer'}), renvoie un JSON {"slides":[[conceptA, conceptB, conceptC], ...]} avec 3 approches distinctes : A=Métaphore visuelle, B=Situation réelle, C=Composition typographique ou pédagogique. Chaque concept contient {approach, scene (EN), visualQuery (2-3 noms EN), imagePrompt (EN), family, hierarchy (array), emotion, why (FR)}.\nSlides:\n${JSON.stringify(localDeck.map(s => ({ title: s.title, caption: s.caption, intent: s.analysis?.intent })))}`;
+    const linked = createLinkedAbort(30000);
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.7 }
+        }),
+        signal: linked.signal
+      });
+      if (!res.ok) return localDeck;
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) return localDeck;
+      const parsed = safeJsonParse(match[0], 'Concepts Gemini');
+      if (!Array.isArray(parsed.slides)) return localDeck;
+      return localDeck.map((slide, idx) => ({
+        ...slide,
+        concepts: mergeGeminiConcepts(slide.concepts, parsed.slides[idx])
+      }));
+    } finally {
+      linked.cleanup();
+    }
+  } catch {
+    return localDeck;
+  }
 }

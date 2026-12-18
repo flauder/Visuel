@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { analyzeDeck } from '../app/engine/narrative.js';
+import { getMetaphors, generateConcepts, generateConceptsForDeck, mergeGeminiConcepts } from '../app/engine/creative.js';
+
+const DEMO_AGENT_IA_SLIDES = [
+  { kind: 'cover', title: 'Un chatbot répond.\nUn agent agit.', caption: 'Comment fonctionne un agent IA', leftCol: 'Le chatbot', rightCol: 'L’agent' },
+  { kind: 'photo', title: 'Vous fixez l’objectif.\nIl choisit le chemin.', caption: 'Comme un robot laveur, il travaille dans les limites que vous fixez.' },
+  { kind: 'pillars', title: 'Qu’y a-t-il\nsous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'] },
+  { kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.' },
+  { kind: 'radar', title: 'Agent IA vs Manuel :\nl’écart sur 5 critères.', caption: 'Vous gagnez en vitesse et autonomie tout en gardant le contrôle humain.', chartData: 'Vitesse : 94 | 42\nQualité : 88 | 65\nCoût : 84 | 50\nAutonomie : 91 | 30\nContrôle : 95 | 75', dataSource: 'user' },
+  { kind: 'metrics', title: 'Qu’est-ce que ça\nvous rapporte ?', caption: '30 minutes gagnées sur vos e-mails.', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent', dataSource: 'user' },
+  { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.' }
+];
+
+test('EF-07: metaphors.json contient au moins 40 métaphores indexées avec scene, visualQuery et audiences', () => {
+  const list = getMetaphors();
+  assert.ok(list.length >= 40, `Attendu >= 40 métaphores, reçu ${list.length}`);
+  for (const m of list) {
+    assert.ok(m.notion && m.scene && m.visualQuery && Array.isArray(m.audiences) && m.audiences.length > 0);
+  }
+});
+
+test('EF-06: trois approches différentes pour chaque slide de l’exemple « Agent IA » sans clé', () => {
+  const analyzed = analyzeDeck(DEMO_AGENT_IA_SLIDES, { theme: 'Comment fonctionne un agent IA', audience: 'Dirigeants', objective: 'expliquer' });
+  const enriched = generateConceptsForDeck(analyzed, { theme: 'Comment fonctionne un agent IA', audience: 'Dirigeants', objective: 'expliquer' });
+
+  assert.equal(enriched.length, 7);
+  for (const s of enriched) {
+    assert.equal(s.concepts.length, 3);
+    const approaches = new Set(s.concepts.map(c => c.approach));
+    assert.equal(approaches.size, 3, `Approches doivent être distinctes pour "${s.title}"`);
+    const scenes = new Set(s.concepts.map(c => c.scene));
+    assert.equal(scenes.size, 3, `Scènes doivent être distinctes pour "${s.title}"`);
+    for (const c of s.concepts) {
+      assert.ok(c.family && c.why && c.emotion && Array.isArray(c.hierarchy) && c.hierarchy.length >= 2);
+    }
+    assert.ok(s.conceptChosen && s.conceptChosen.chosenBy === 'auto');
+    assert.ok(s.conceptChosen.index >= 0 && s.conceptChosen.index <= 2);
+  }
+});
+
+test('EF-08: repli propre sur les concepts locaux si Gemini renvoie un concept incomplet', () => {
+  const { concepts: local } = generateConcepts(DEMO_AGENT_IA_SLIDES[0], null, { audience: 'Dirigeants' });
+  const merged = mergeGeminiConcepts(local, [
+    { approach: 'Métaphore originale Gemini', scene: 'Two minimalist chess pieces on a sunlit travertine table, no text', visualQuery: 'chess pieces stone', family: 'Comparaison', why: 'Contraste fort.' },
+    { scene: '' }, // incomplet -> doit retomber sur local[1]
+    null // null -> doit retomber sur local[2]
+  ]);
+  assert.equal(merged[0].approach, 'Métaphore originale Gemini');
+  assert.equal(merged[1].scene, local[1].scene);
+  assert.equal(merged[2].family, local[2].family);
+});
+
+test('Règle 11: un concept choisi manuellement (chosenBy: "user") n’est jamais écrasé', () => {
+  const analyzed = analyzeDeck([DEMO_AGENT_IA_SLIDES[0]], { audience: 'Dirigeants' });
+  analyzed[0].conceptChosen = { index: 2, chosenBy: 'user' };
+  const enriched = generateConceptsForDeck(analyzed, { audience: 'Dirigeants', force: true });
+  assert.deepEqual(enriched[0].conceptChosen, { index: 2, chosenBy: 'user' });
+});
