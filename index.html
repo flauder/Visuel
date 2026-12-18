@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FAF7F2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://image.pollinations.ai https://api.openverse.org https://commons.wikimedia.org; img-src 'self' data: blob: https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://image.pollinations.ai https://api.openverse.org https://commons.wikimedia.org https://upload.wikimedia.org; img-src 'self' data: blob: https:; font-src 'self'; worker-src 'self'; form-action 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
 <title>Studio Exécutif — Création &amp; Voix (Mobile &amp; PC)</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" type="image/png">
@@ -101,7 +101,7 @@
 
       <div class="mt-16">
         <label class="field-label" for="author-input">Votre signature</label>
-        <input id="author-input" class="txt" type="text" maxlength="80" value="Xavier Flauder" placeholder="Ex. Xavier Flauder">
+        <input id="author-input" class="txt" type="text" maxlength="80" value="" placeholder="Votre nom ou marque">
       </div>
 
       <div class="btn-row">
@@ -187,6 +187,7 @@
             <button type="button" class="btn btn-ghost btn-sm" id="btn-save-json">Sauver .json</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-load-json">Ouvrir .json</button>
           </div>
+          <span id="save-indicator" class="save-hint"></span>
           <div id="stage3-status" class="status-banner hidden mt-12" role="status" aria-live="polite"></div>
         </div>
 
@@ -286,23 +287,7 @@
         <div class="card">
           <div class="row-between mb-12">
             <strong class="card-title">Modifier cette slide</strong>
-            <select id="edit-kind" class="txt select-compact" aria-label="Forme de la page">
-              <option value="cover">Couverture (Glissez →)</option>
-              <option value="photo">Visuel bord-à-bord</option>
-              <option value="photo-round">Carte arrondie</option>
-              <option value="radar">Radar / Araignée</option>
-              <option value="bar">Graphique Barres</option>
-              <option value="line">Courbe / Tendance</option>
-              <option value="donut">Anneau / Répartition</option>
-              <option value="split">Avant / Après</option>
-              <option value="metrics">Chiffres clés</option>
-              <option value="cycle">Schéma Cycle</option>
-              <option value="timeline">Frise 1 → 4</option>
-              <option value="pillars">4 Piliers pastel</option>
-              <option value="quote">Citation grand format</option>
-              <option value="infographic">Infographie 4 col.</option>
-              <option value="closing">Clôture &amp; CTA</option>
-            </select>
+            <span id="active-kind-badge" class="sb-num"></span>
           </div>
           <div class="stack-12">
             <div id="missing-box" class="missing-box">
@@ -338,7 +323,7 @@
                 <button type="button" class="btn btn-blue btn-sm" id="btn-ov-search">🔍 Chercher</button>
               </div>
               <div class="btn-row mt-4">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-4">🖼 8 choix auto</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-4">🖼 Photos auto</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-free-ai">🤖 1 image IA</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-one">✨ Gemini</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-upload-one">📷 Importer</button>
@@ -350,6 +335,16 @@
             <div id="chart-data-wrap" class="hidden">
               <label class="field-label" for="edit-chart">Données du graphique / radar (Libellé : Valeur ou Val1 | Val2)</label>
               <textarea id="edit-chart" class="txt" rows="4" placeholder="Vitesse : 92 | 45&#10;Qualité : 88 | 62&#10;Coût : 82 | 48&#10;Autonomie : 90 | 35&#10;Contrôle : 95 | 72"></textarea>
+            </div>
+
+            <div id="list-data-wrap" class="hidden">
+              <label class="field-label" for="edit-list">Éléments (1 par ligne : Titre | Explication)</label>
+              <textarea id="edit-list" class="txt" rows="4" placeholder="Étape 1 | Clarifier l’objectif&#10;Étape 2 | Structurer les preuves&#10;Étape 3 | Déployer simplement&#10;Étape 4 | Mesurer l’impact"></textarea>
+            </div>
+
+            <div id="quote-data-wrap" class="hidden">
+              <label class="field-label" for="edit-quote">Citation mise en avant</label>
+              <textarea id="edit-quote" class="txt" rows="2" placeholder="Votre phrase clé ou citation…"></textarea>
             </div>
 
             <div>
@@ -419,6 +414,7 @@
           <div class="kpi-box"><strong id="kpi-time">0 s</strong><span>Durée</span></div>
           <div class="kpi-box" id="kpi-box-wpm"><strong id="kpi-wpm">—</strong><span>Mots / min</span></div>
           <div class="kpi-box" id="kpi-box-fillers"><strong id="kpi-fillers">0</strong><span>Tics</span></div>
+          <div class="kpi-box" id="kpi-box-score"><strong id="kpi-score">—</strong><span>Score</span></div>
         </div>
 
         <div>

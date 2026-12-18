@@ -19,6 +19,30 @@ function slugify(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'studio';
 }
 
+function safeCanvasDataUrl(cv, type = 'image/jpeg', quality = 0.92) {
+  try {
+    return cv.toDataURL(type, quality);
+  } catch (e) {
+    if (e && (e.name === 'SecurityError' || /tainted|cross-origin/i.test(String(e.message)))) {
+      throw new Error('Export bloqué par sécurité navigateur (image externe non autorisée). Remplacez l’image par une photo importée ou une image IA.');
+    }
+    throw e;
+  }
+}
+
+function triggerDownload(href, filename, isBlobUrl = false) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  if (isBlobUrl) {
+    setTimeout(() => { try { URL.revokeObjectURL(href); } catch {} }, 5000);
+  }
+}
+
 export async function exportPdf(slides, meta) {
   await loadScript('vendor/jspdf.umd.min.js', () => !!window.jspdf?.jsPDF);
   const { jsPDF } = window.jspdf;
@@ -31,7 +55,7 @@ export async function exportPdf(slides, meta) {
     for (let i = 0; i < slides.length; i++) {
       if (i > 0) pdf.addPage(size, orient);
       await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
+      pdf.addImage(safeCanvasDataUrl(cv, 'image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
     }
     pdf.save(`${slugify(meta.theme || slides[0]?.title)}-${isWide ? 'presentation' : 'linkedin'}.pdf`);
   } finally {
@@ -53,7 +77,7 @@ export async function exportPptx(slides, meta) {
     for (let i = 0; i < slides.length; i++) {
       await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
       const slide = ppt.addSlide();
-      slide.addImage({ data: cv.toDataURL('image/jpeg', 0.92), x: 0, y: 0, w: sw, h: sh });
+      slide.addImage({ data: safeCanvasDataUrl(cv, 'image/jpeg', 0.92), x: 0, y: 0, w: sw, h: sh });
     }
     await ppt.writeFile({ fileName: `${slugify(meta.theme || slides[0]?.title)}.pptx` });
   } finally {
@@ -61,31 +85,30 @@ export async function exportPptx(slides, meta) {
   }
 }
 
-export function exportPng(canvas, index) {
+export function exportPng(canvas, index, theme = '') {
+  const prefix = theme ? `${slugify(theme)}-` : '';
+  const filename = `${prefix}slide-${index + 1}.png`;
   if (canvas.toBlob) {
-    canvas.toBlob(blob => {
-      if (!blob) return;
-      const u = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = u;
-      a.download = `slide-${index + 1}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(u), 1500);
-    }, 'image/png');
+    try {
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        const u = URL.createObjectURL(blob);
+        triggerDownload(u, filename, true);
+      }, 'image/png');
+    } catch (e) {
+      if (e && (e.name === 'SecurityError' || /tainted|cross-origin/i.test(String(e.message)))) {
+        throw new Error('Export PNG bloqué par sécurité navigateur (image externe non autorisée). Remplacez l’image par une photo importée ou une image IA.');
+      }
+      throw e;
+    }
   } else {
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `slide-${index + 1}.png`;
-    a.click();
+    const dataUrl = safeCanvasDataUrl(canvas, 'image/png');
+    triggerDownload(dataUrl, filename, false);
   }
 }
 
 export function exportJson(payload) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const u = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = u;
-  a.download = `${slugify(payload.theme || 'projet')}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(u), 1000);
+  triggerDownload(u, `${slugify(payload.theme || 'projet')}.json`, true);
 }

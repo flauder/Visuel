@@ -10,6 +10,7 @@ const CORE=[
  './app/renderer.js',
  './app/coach.js',
  './app/exports.js',
+ './app/storage.js',
  './studio-guide.html',
  './studio-guide.css',
  './studio-aurora.css',
@@ -24,8 +25,8 @@ const CORE=[
  './studio-quality.js','./studio-companion.js','./studio-companion.css',
  './studio-mobile.css',
  './studio-mobile.webmanifest',
- './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2',
- './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2',
+ './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-500-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2','./fonts/inter-latin-800-normal.woff2',
+ './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-500-normal.woff2','./fonts/inter-latin-ext-600-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2','./fonts/inter-latin-ext-800-normal.woff2',
  './icons/apple-touch-icon.png','./icons/icon-512.png','./icons/icon-maskable-512.png',
  './icons/favicon-32.png',
  './icons/icon-192.png'
@@ -33,11 +34,7 @@ const CORE=[
 // Ressources secondaires : récupérées et mises en cache à la première utilisation.
 // Leur absence ne peut plus empêcher l'installation du parcours guidé.
 const OPTIONAL=[
- './vendor/jspdf.umd.min.js','./vendor/pptxgen.bundle.js',
- './fonts/inter-latin-400-normal.woff2',
- './fonts/inter-latin-700-normal.woff2',
- './fonts/inter-latin-ext-400-normal.woff2',
- './fonts/inter-latin-ext-700-normal.woff2'
+ './vendor/jspdf.umd.min.js','./vendor/pptxgen.bundle.js'
 ];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(VERSION).then(async cache=>{await cache.addAll(CORE);await Promise.allSettled(OPTIONAL.map(url=>cache.add(url)))}).then(()=>self.skipWaiting()));
@@ -51,12 +48,26 @@ self.addEventListener('activate',event=>{
 });
 async function onlineFirst(request){
  const cache=await caches.open(VERSION);
+ const cached=await cache.match(request,{ignoreSearch:true});
+ if(cached){
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),3500);
+  try{
+   const response=await fetch(request,{signal:ctrl.signal});
+   if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
+   return response;
+  }catch{
+   return cached;
+  }finally{
+   clearTimeout(timer);
+  }
+ }
  try{
   const response=await fetch(request);
   if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
   return response;
  }catch{
-  return await cache.match(request,{ignoreSearch:true})||Response.error();
+  return cached||Response.error();
  }
 }
 async function cacheFirst(request){

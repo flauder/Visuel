@@ -12,6 +12,12 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
   let rec = null;
   let active = false;
   let baseText = '';
+  let lastResultCount = 0;
+  let resultOffset = 0;
+
+  function resetSegment() {
+    resultOffset = lastResultCount;
+  }
 
   function start(initialText = '') {
     if (!SR) {
@@ -20,6 +26,8 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
     }
     if (active) { stop(); return false; }
     baseText = String(initialText || '').trim();
+    lastResultCount = 0;
+    resultOffset = 0;
     try {
       rec = new SR();
       rec.lang = lang;
@@ -30,11 +38,12 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
 
       rec.onresult = event => {
         if (!active) return;
+        lastResultCount = event.results.length;
         const segments = [];
         let isFinal = false;
-        for (let i = 0; i < event.results.length; i++) {
+        for (let i = resultOffset; i < event.results.length; i++) {
           const piece = String(event.results[i][0]?.transcript || '').trim();
-          if (piece) segments.push(piece);
+          if (piece && piece !== segments[segments.length - 1]) segments.push(piece);
           if (i === event.results.length - 1 && event.results[i].isFinal) isFinal = true;
         }
         const spoken = segments.join(' ');
@@ -43,6 +52,7 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
       };
 
       rec.onerror = event => {
+        if (event.error === 'aborted') return;
         const map = {
           'not-allowed': 'Accès au micro refusé. Autorisez le microphone dans votre navigateur.',
           'no-speech': 'Aucune voix détectée. Parlez plus près du micro.',
@@ -71,13 +81,16 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
   function stop() {
     active = false;
     if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
       try { rec.stop(); } catch {}
       rec = null;
     }
     onState?.(false);
   }
 
-  return { start, stop, isActive: () => active };
+  return { start, stop, resetSegment, isActive: () => active };
 }
 
 let cachedVoices = [];

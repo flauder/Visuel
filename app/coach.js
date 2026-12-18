@@ -2,15 +2,20 @@
  * Measures elapsed time per slide, speaking pace (words/min), and French filler words.
  */
 
-const FILLERS = /(?<![\p{L}\p{N}_])(euh+|du coup|en fait|voil[àa]|genre|ben|bah|donc euh|truc|machin)(?![\p{L}\p{N}_])/giu;
+const FILLERS = /(?:^|[^\p{L}\p{N}_])(euh+|du coup|en fait|voil[àa]|genre|ben|bah|donc euh|truc|machin)(?![\p{L}\p{N}_])/giu;
 
 export function analyzePitch(transcript, elapsedSec) {
   const clean = String(transcript || '').trim();
-  const words = clean ? clean.split(/\s+/).filter(Boolean) : [];
+  const words = clean ? clean.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)) : [];
   const count = words.length;
   const minutes = Math.max(elapsedSec / 60, 1 / 60);
   const wpm = count > 0 ? Math.round(count / minutes) : 0;
-  const matches = clean.match(FILLERS) || [];
+  const matches = [];
+  let m;
+  FILLERS.lastIndex = 0;
+  while ((m = FILLERS.exec(clean)) !== null) {
+    if (m[1]) matches.push(m[1]);
+  }
   const fillers = matches.length;
 
   const tips = [];

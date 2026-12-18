@@ -63,20 +63,59 @@ export const SLIDE_KINDS = [
   { id: 'closing',     label: 'Clôture & Appel à l’action' }
 ];
 
+const IMG_CACHE_MAX = 15;
 const imgCache = new Map();
+
+function fnv1aKey(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${(h >>> 0).toString(36)}_${str.length}`;
+}
+
+export function clearImgCache() {
+  imgCache.clear();
+}
 
 function loadImg(src) {
   if (!src) return Promise.resolve(null);
-  if (imgCache.has(src)) return imgCache.get(src);
+  const key = fnv1aKey(String(src));
+  if (imgCache.has(key)) {
+    const val = imgCache.get(key);
+    imgCache.delete(key);
+    imgCache.set(key, val);
+    return val;
+  }
   const p = new Promise(resolve => {
     const im = new Image();
     im.crossOrigin = 'anonymous';
     im.onload = () => resolve(im);
-    im.onerror = () => resolve(null);
+    im.onerror = () => {
+      imgCache.delete(key);
+      resolve(null);
+    };
     im.src = src;
   });
-  imgCache.set(src, p);
+  if (imgCache.size >= IMG_CACHE_MAX) {
+    const oldest = imgCache.keys().next().value;
+    if (oldest !== undefined) imgCache.delete(oldest);
+  }
+  imgCache.set(key, p);
   return p;
+}
+
+function contrastText(hex) {
+  const clean = String(hex || '').replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#FFFFFF';
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const lin = c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return L > 0.42 ? '#0A1130' : '#FFFFFF';
 }
 
 function wrapTextInfo(ctx, text, maxW, maxLines = 4) {
@@ -201,7 +240,7 @@ function drawTimeline(ctx, x, y, w, h, pillars, T) {
     const cy = y + 20 + i * rowH;
     ctx.fillStyle = T.accent;
     ctx.beginPath(); ctx.arc(lineX, cy + 28, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = contrastText(T.accent);
     ctx.font = '800 22px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(String(i + 1), lineX, cy + 36);
@@ -291,7 +330,7 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T) {
     roundRect(ctx, cx, cy, cw, ch, 24); ctx.fill();
     ctx.fillStyle = T.accent;
     ctx.beginPath(); ctx.arc(cx + 38, cy + 40, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = contrastText(T.accent);
     ctx.font = '800 22px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(String(i + 1), cx + 38, cy + 48);
@@ -309,10 +348,14 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T) {
   });
 }
 
-function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
+function drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg) {
   const isWide = W > H;
+  const cardR = cornerCfg ? cornerCfg.r : 20;
+  const titleFont = fontCfg ? fontCfg.titleFont : 'Inter, sans-serif';
+  const uppercase = fontCfg ? fontCfg.uppercase : false;
   ctx.fillStyle = T.bg;
   ctx.fillRect(0, 0, W, H);
+  drawBgTexture(ctx, W, H, T, meta.bgTexture);
   ctx.fillStyle = T.muted;
   ctx.font = '700 20px Inter, sans-serif';
   ctx.textAlign = 'left';
@@ -323,10 +366,11 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   ctx.textAlign = 'left';
 
   ctx.fillStyle = T.ink;
-  const ft = fitTitle(ctx, slide.title || '', W - M * 2, 2, isWide ? 48 : 58, 36);
+  const ft = fitTitle(ctx, slide.title || '', W - M * 2, 2, isWide ? 48 : 58, 36, titleFont, uppercase);
   ft.lines.forEach((l, i) => ctx.fillText(l, M, (isWide ? 112 : 124) + i * (ft.size * 1.12)));
 
-  const cols = (Array.isArray(slide.columns) && slide.columns.length >= 2 ? slide.columns : [
+  const validCols = Array.isArray(slide.columns) ? slide.columns.filter(c => c && typeof c === 'object') : [];
+  const cols = (validCols.length >= 2 ? validCols : [
     { name: 'Pilier 1', tag: 'L’expert', items: ['Structurer vos projets', 'Exécution précise', 'Qualité éditoriale'], ideal: 'Idéal pour : projets exigeants.' },
     { name: 'Pilier 2', tag: 'Le polyvalent', items: ['Créer au quotidien', 'Synthèse rapide', 'Prise en main simple'], ideal: 'Idéal pour : usages variés.' },
     { name: 'Pilier 3', tag: 'L’intégré', items: ['Relié à vos outils', 'Données centralisées', 'Travail en équipe'], ideal: 'Idéal pour : équipes connectées.' },
@@ -341,14 +385,14 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   cols.forEach((c, i) => {
     const x = M + i * (cw + gap);
     ctx.fillStyle = T.pastels[i % 4];
-    roundRect(ctx, x, cy, cw, ch, 20); ctx.fill();
+    roundRect(ctx, x, cy, cw, ch, cardR); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = `800 ${isWide ? 22 : 24}px Inter, sans-serif`;
     wrapText(ctx, c.name || `Option ${i + 1}`, cw - 28, 2).forEach((l, k) => ctx.fillText(l, x + 16, cy + 36 + k * 26));
 
     const pillY = cy + (isWide ? 74 : 86);
     ctx.fillStyle = T.pills[i % 4];
-    roundRect(ctx, x + 12, pillY, cw - 24, 34, 10); ctx.fill();
+    roundRect(ctx, x + 12, pillY, cw - 24, 34, Math.min(10, cardR)); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = '700 15px Inter, sans-serif';
     ctx.textAlign = 'center';
@@ -372,7 +416,7 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
     });
 
     ctx.fillStyle = T.pills[i % 4];
-    roundRect(ctx, x + 12, idealY, cw - 24, idealH, 12); ctx.fill();
+    roundRect(ctx, x + 12, idealY, cw - 24, idealH, Math.min(12, cardR)); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = `600 ${isWide ? 14 : 15}px Inter, sans-serif`;
     wrapText(ctx, c.ideal || '', cw - 40, 3).forEach((l, k) => ctx.fillText(l, x + 20, idealY + 26 + k * 20));
@@ -382,7 +426,7 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   const bh = isWide ? 148 : 210;
   const leftW = Math.round((W - M * 2) * 0.60);
   ctx.fillStyle = T.surface;
-  roundRect(ctx, M, by, leftW, bh, 20); ctx.fill();
+  roundRect(ctx, M, by, leftW, bh, cardR); ctx.fill();
   ctx.fillStyle = T.ink;
   ctx.font = '800 22px Inter, sans-serif';
   ctx.fillText('L’essentiel à retenir', M + 24, by + 42);
@@ -391,14 +435,14 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   wrapText(ctx, slide.caption || 'Comparez chaque option selon vos usages réels.', leftW - 48, 3).forEach((l, k) => ctx.fillText(l, M + 24, by + 78 + k * 28));
 
   ctx.fillStyle = T.darkBar;
-  roundRect(ctx, M + leftW + 18, by, W - M * 2 - leftW - 18, bh, 20); ctx.fill();
+  roundRect(ctx, M + leftW + 18, by, W - M * 2 - leftW - 18, bh, cardR); ctx.fill();
   ctx.fillStyle = T.darkText;
   ctx.font = '700 20px Inter, sans-serif';
   wrapText(ctx, '« ' + (slide.quote || 'La bonne approche est celle qui sert votre réalité.') + ' »', W - M * 2 - leftW - 60, 4).forEach((l, k) => ctx.fillText(l, M + leftW + 40, by + 48 + k * 28));
 
   if (!isWide) {
     ctx.fillStyle = T.pills[0];
-    roundRect(ctx, M, H - 104, W - M * 2, 68, 34); ctx.fill();
+    roundRect(ctx, M, H - 104, W - M * 2, 68, Math.min(34, cardR + 12)); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = '700 22px Inter, sans-serif';
     ctx.textAlign = 'center';
@@ -486,8 +530,8 @@ function drawVisualStyleDecor(ctx, W, H, M, T, styleId, index) {
 
 function drawStyledCoverImage(ctx, img, x, y, w, h, radius, styleId, T) {
   let rx = x, ry = y, rw = w, rh = h, rad = radius;
-  if (styleId === 'magazine' || styleId === 'glass' || styleId === 'luxe' || styleId === 'neon') {
-    if (rx === 0) { rx = 44; rw = w - 88; }
+  const isEdgeToEdge = (x === 0 && radius === 0);
+  if (!isEdgeToEdge && (styleId === 'magazine' || styleId === 'glass' || styleId === 'luxe' || styleId === 'neon')) {
     rad = styleId === 'glass' ? 32 : styleId === 'luxe' ? 8 : 22;
   }
   ctx.save();
@@ -528,7 +572,18 @@ export function getDefaultChartData(kind) {
   return 'Axe 1 : 85\nAxe 2 : 72\nAxe 3 : 90\nAxe 4 : 65';
 }
 
-function parseChartData(slide) {
+function parseChartNumber(raw) {
+  let s = String(raw || '').trim().replace(/[^\d.,-]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else {
+    s = s.replace(',', '.');
+  }
+  const n = parseFloat(s);
+  return Number.isNaN(n) ? NaN : n;
+}
+
+function parseChartData(slide, _isFallback = false) {
   const raw = String(slide.chartData || '').trim() || getDefaultChartData(slide.kind);
   const rows = raw.split(/\n+/).map(line => {
     const clean = line.trim();
@@ -538,14 +593,21 @@ function parseChartData(slide) {
     if (idx === -1) return null;
     const label = clean.slice(0, idx).trim().slice(0, 22);
     const valPart = clean.slice(idx + 1).trim();
-    const nums = valPart.split('|').map(x => parseFloat(String(x).replace(',', '.').replace(/[^\d.-]/g, ''))).filter(n => !Number.isNaN(n));
+    const nums = valPart.split('|').map(parseChartNumber).filter(n => !Number.isNaN(n));
     if (!label || !nums.length) return null;
     return { label, v1: Math.max(0, nums[0]), v2: nums.length > 1 ? Math.max(0, nums[1]) : null };
   }).filter(Boolean).slice(0, 8);
-  return rows.length >= 2 ? rows : parseChartData({ kind: slide.kind, chartData: getDefaultChartData(slide.kind) });
+  if (rows.length >= 2) return rows;
+  if (_isFallback) return [{ label: 'Axe 1', v1: 80, v2: null }, { label: 'Axe 2', v1: 60, v2: null }];
+  return parseChartData({ kind: slide.kind, chartData: getDefaultChartData(slide.kind) }, true);
 }
 
-function drawChartCard(ctx, x, y, w, h, T, r) {
+function isDefaultChartSlide(slide) {
+  const cur = String(slide?.chartData || '').trim();
+  return !cur || cur === getDefaultChartData(slide?.kind).trim();
+}
+
+function drawChartCard(ctx, x, y, w, h, T, r, isExample = false) {
   const pad = Math.round(w * 0.052);
   const cx = x + pad, cy = y + 12, cw = w - pad * 2, ch = h - 24;
   ctx.save();
@@ -555,18 +617,30 @@ function drawChartCard(ctx, x, y, w, h, T, r) {
   ctx.strokeStyle = T.soft;
   ctx.lineWidth = 2;
   ctx.stroke();
+  if (isExample) {
+    const bw = 82, bh = 24;
+    const bx = cx + cw - bw - 14, by = cy + 12;
+    ctx.fillStyle = T.soft;
+    roundRect(ctx, bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.fillStyle = T.muted;
+    ctx.font = '700 13px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Exemple', bx + bw / 2, by + 16);
+  }
   ctx.restore();
   return { cx, cy, cw, ch };
 }
 
 function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 6);
   const n = items.length;
-  const maxVal = Math.max(100, ...items.map(d => Math.max(d.v1, d.v2 || 0)));
+  const maxVal = Math.max(10, ...items.map(d => Math.max(d.v1, d.v2 || 0)));
   const centerX = cx + cw / 2;
-  const centerY = cy + ch * 0.52;
-  const rad = Math.min(cw * 0.30, ch * 0.34);
+  const centerY = cy + ch * 0.54;
+  const compact = cw < 760;
+  const rad = Math.min(cw * (compact ? 0.24 : 0.30), ch * (compact ? 0.29 : 0.34));
   const hasCompare = items.some(d => d.v2 !== null);
 
   // Concentric rings
@@ -648,15 +722,19 @@ function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
-    const lx = centerX + Math.cos(a) * (rad + 46);
-    const ly = centerY + Math.sin(a) * (rad + 36);
-    ctx.textAlign = Math.abs(Math.cos(a)) < 0.2 ? 'center' : (Math.cos(a) > 0 ? 'left' : 'right');
+    const lx = centerX + Math.cos(a) * (rad + (compact ? 32 : 46));
+    const ly = centerY + Math.sin(a) * (rad + (compact ? 28 : 36));
+    const align = Math.abs(Math.cos(a)) < 0.2 ? 'center' : (Math.cos(a) > 0 ? 'left' : 'right');
+    ctx.textAlign = align;
+    const maxLblW = align === 'center'
+      ? Math.max(90, cw * 0.42)
+      : Math.max(68, (align === 'left' ? (cx + cw - lx - 14) : (lx - cx - 14)));
     ctx.fillStyle = T.ink;
-    ctx.font = '800 23px Inter, sans-serif';
-    ctx.fillText(item.label, lx, ly);
+    ctx.font = `800 ${compact ? 19 : 23}px Inter, sans-serif`;
+    ctx.fillText(item.label, lx, ly, maxLblW);
     ctx.fillStyle = T.accent;
-    ctx.font = '700 20px Inter, sans-serif';
-    ctx.fillText(hasCompare && item.v2 !== null ? `${item.v1} vs ${item.v2}` : `${item.v1}`, lx, ly + 25);
+    ctx.font = `700 ${compact ? 17 : 20}px Inter, sans-serif`;
+    ctx.fillText(hasCompare && item.v2 !== null ? `${item.v1} vs ${item.v2}` : `${item.v1}`, lx, ly + (compact ? 22 : 25), maxLblW);
   });
 
   if (hasCompare) {
@@ -674,14 +752,15 @@ function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
 }
 
 function drawBarChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 6);
   const maxVal = Math.max(1, ...items.map(d => d.v1));
   const topVal = Math.max(...items.map(d => d.v1));
   const padX = 40, padY = 44;
   const rowH = (ch - padY * 2) / items.length;
   const labelW = Math.min(240, cw * 0.30);
-  const barMaxW = cw - padX * 2 - labelW - 90;
+  const valColW = 92;
+  const barMaxW = Math.max(80, cw - padX * 2 - labelW - valColW);
 
   ctx.save();
   items.forEach((d, i) => {
@@ -696,19 +775,22 @@ function drawBarChart(ctx, x, y, w, h, slide, T, r) {
     ctx.fillStyle = T.soft;
     roundRect(ctx, bx, ry, barMaxW, bh, Math.min(14, r)); ctx.fill();
 
-    const fillW = Math.max(18, (d.v1 / maxVal) * barMaxW);
-    ctx.fillStyle = d.v1 === topVal ? T.accent : T.darkBar;
-    roundRect(ctx, bx, ry, fillW, bh, Math.min(14, r)); ctx.fill();
+    const fillW = d.v1 <= 0 ? 0 : Math.max(10, (d.v1 / maxVal) * barMaxW);
+    if (fillW > 0) {
+      ctx.fillStyle = d.v1 === topVal ? T.accent : T.darkBar;
+      roundRect(ctx, bx, ry, fillW, bh, Math.min(14, r)); ctx.fill();
+    }
 
-    ctx.fillStyle = d.v1 === topVal ? T.accent : T.ink;
+    ctx.fillStyle = d.v1 === topVal && d.v1 > 0 ? T.accent : T.ink;
     ctx.font = '800 25px Inter, sans-serif';
-    ctx.fillText(String(d.v1), bx + fillW + 16, ry + bh * 0.74);
+    const valX = bx + fillW + 14;
+    ctx.fillText(String(d.v1), valX, ry + bh * 0.74, Math.max(48, cx + cw - valX - 16));
   });
   ctx.restore();
 }
 
 function drawLineChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 7);
   const maxVal = Math.max(1, ...items.map(d => d.v1)) * 1.15;
   const padL = 56, padR = 56, padT = 64, padB = 72;
@@ -774,53 +856,58 @@ function drawLineChart(ctx, x, y, w, h, slide, T, r) {
 }
 
 function drawDonutChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 5);
   const sum = Math.max(1, items.reduce((a, b) => a + b.v1, 0));
   const palette = [T.accent, T.darkBar, T.accentLight, T.muted, '#94A3B8'];
 
-  const dcx = cx + cw * 0.32;
+  const compact = cw < 760;
+  const dcx = cx + cw * (compact ? 0.28 : 0.30);
   const dcy = cy + ch * 0.5;
-  const outerR = Math.min(cw * 0.24, ch * 0.34);
+  const outerR = Math.min(cw * (compact ? 0.18 : 0.22), ch * (compact ? 0.28 : 0.33));
   const ringW = Math.round(outerR * 0.34);
 
   ctx.save();
   let start = -Math.PI / 2;
   items.forEach((d, i) => {
     const slice = (d.v1 / sum) * Math.PI * 2;
+    if (slice <= 0) return;
     ctx.beginPath();
-    ctx.arc(dcx, dcy, outerR, start, start + slice - 0.03);
+    ctx.arc(dcx, dcy, outerR, start, start + Math.max(0.02, slice - 0.03));
     ctx.strokeStyle = palette[i % palette.length];
     ctx.lineWidth = ringW;
     ctx.stroke();
     start += slice;
   });
 
-  // Center KPI
-  const topPct = Math.round((items[0].v1 / sum) * 100);
+  // Center KPI (real max item, not items[0])
+  const topItem = items.reduce((best, cur) => (cur.v1 > best.v1 ? cur : best), items[0]);
+  const topPct = Math.round((topItem.v1 / sum) * 100);
   ctx.textAlign = 'center';
   ctx.fillStyle = T.ink;
-  ctx.font = '800 54px Inter, sans-serif';
-  ctx.fillText(`${topPct}%`, dcx, dcy + 8);
+  ctx.font = `800 ${compact ? 42 : 52}px Inter, sans-serif`;
+  ctx.fillText(`${topPct}%`, dcx, dcy + 6, outerR * 1.35);
   ctx.fillStyle = T.muted;
-  ctx.font = '700 20px Inter, sans-serif';
-  ctx.fillText(items[0].label, dcx, dcy + 38, outerR * 1.3);
+  ctx.font = `700 ${compact ? 17 : 20}px Inter, sans-serif`;
+  ctx.fillText(topItem.label, dcx, dcy + (compact ? 30 : 36), outerR * 1.3);
 
-  // Right legend
-  const lx = cx + cw * 0.60;
-  const lyStart = cy + (ch - items.length * 76) / 2 + 24;
+  // Right legend with guaranteed non-overlapping clearance from donut ring
+  const lx = Math.max(dcx + outerR + ringW * 0.5 + 28, cx + cw * 0.56);
+  const legendW = Math.max(80, cx + cw - lx - 18);
+  const stepY = Math.min(76, Math.max(54, (ch - 64) / Math.max(1, items.length)));
+  const lyStart = cy + (ch - items.length * stepY) / 2 + 24;
   ctx.textAlign = 'left';
   items.forEach((d, i) => {
-    const ly = lyStart + i * 76;
+    const ly = lyStart + i * stepY;
     const pct = Math.round((d.v1 / sum) * 100);
     ctx.fillStyle = palette[i % palette.length];
-    roundRect(ctx, lx, ly - 16, 20, 20, 6); ctx.fill();
+    roundRect(ctx, lx, ly - 15, 18, 18, 5); ctx.fill();
     ctx.fillStyle = T.ink;
-    ctx.font = '800 24px Inter, sans-serif';
-    ctx.fillText(d.label, lx + 32, ly + 2, cw * 0.32);
+    ctx.font = `800 ${compact ? 20 : 23}px Inter, sans-serif`;
+    ctx.fillText(d.label, lx + 28, ly + 2, legendW - 28);
     ctx.fillStyle = T.muted;
-    ctx.font = '700 21px Inter, sans-serif';
-    ctx.fillText(`${pct} % (${d.v1})`, lx + 32, ly + 30);
+    ctx.font = `700 ${compact ? 17 : 20}px Inter, sans-serif`;
+    ctx.fillText(`${pct} % (${d.v1})`, lx + 28, ly + (compact ? 24 : 28), legendW - 28);
   });
   ctx.restore();
 }
@@ -875,7 +962,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   const ctx = canvas.getContext('2d');
 
   if (slide.kind === 'infographic') {
-    drawInfographicPage(ctx, slide, meta, W, H, M, T);
+    drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg);
     return;
   }
 
@@ -892,7 +979,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     if (styleId === 'neon' || styleId === 'bauhaus') {
       ctx.fillStyle = T.accent;
       roundRect(ctx, W - M - 92, 34, 92, 38, 19); ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = contrastText(T.accent);
       ctx.textAlign = 'center';
       ctx.font = '800 21px Inter, sans-serif';
       ctx.fillText(`${index + 1} / ${total}`, W - M - 46, 60);

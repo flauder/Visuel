@@ -5,7 +5,32 @@
 const KEY_STORAGE = 'studio.geminiKey';
 const LEGACY_KEYS = ['studio.da.geminiKey', 'studio.v4.geminiKey', 'studio-executif-gemini-key'];
 const TEXT_MODEL = 'gemini-2.5-flash';
-const IMAGE_MODEL = 'gemini-2.5-flash-image';
+const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+const CORS_IMAGE_HOSTS = new Set(['api.openverse.org', 'upload.wikimedia.org', 'image.pollinations.ai']);
+
+function createLinkedAbort(ms, externalSignal) {
+  const ctrl = new AbortController();
+  const onExt = () => ctrl.abort(externalSignal?.reason || new DOMException('Aborted', 'AbortError'));
+  if (externalSignal) {
+    if (externalSignal.aborted) onExt();
+    else externalSignal.addEventListener('abort', onExt, { once: true });
+  }
+  const timer = setTimeout(() => {
+    try {
+      ctrl.abort(typeof DOMException !== 'undefined' ? new DOMException('Timeout réseau', 'AbortError') : undefined);
+    } catch {
+      ctrl.abort();
+    }
+  }, ms);
+  return {
+    signal: ctrl.signal,
+    cleanup() {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExt);
+    },
+    isExternalAbort: () => !!externalSignal?.aborted
+  };
+}
 
 export const STYLE_PROMPTS = {
   photoreal: 'Ultra photorealistic editorial photograph, natural warm daylight, 35mm lens, shallow depth of field, clean minimalist visual metaphor, warm ivory and deep navy tones, no random text',
@@ -30,8 +55,12 @@ export function getGeminiKey() {
 export function setGeminiKey(val) {
   try {
     const v = String(val || '').trim();
-    if (v) localStorage.setItem(KEY_STORAGE, v);
-    else localStorage.removeItem(KEY_STORAGE);
+    if (v) {
+      localStorage.setItem(KEY_STORAGE, v);
+    } else {
+      localStorage.removeItem(KEY_STORAGE);
+      for (const old of LEGACY_KEYS) localStorage.removeItem(old);
+    }
   } catch {}
 }
 
@@ -51,9 +80,9 @@ export async function analyzeWithDA({ idea, audience, format, pageCount, imageSt
     ? `- Crée EXACTEMENT 1 seule slide autonome et complète (pas de pagination).
 - Si le sujet compare plusieurs options, outils, piliers ou étapes, utilise kind="infographic" avec "columns" (4 objets { "name", "tag", "items": ["Point 1", "Point 2", "Point 3"], "ideal": "Idéal pour : ..." }) et "quote".
 - Sinon, utilise kind="photo" ou kind="metrics".`
-    : `- Si tu crées 1 page : kind="infographic" ou "photo"/"metrics".
+    : `- Si tu crées 1 page : kind="infographic" ou "photo"/"metrics"/"radar"/"bar".
 - Si tu crées plusieurs pages : Slide 1 DOIT avoir kind="cover", dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire.".
-- Varie les slides intermédiaires : surtout "photo" (métaphores visuelles fortes), au moins 1 "metrics" (comparaison chiffrée frappante), éventuellement 1 "cycle" ou 1 "pillars".`;
+- Varie les slides intermédiaires : "photo" (métaphores visuelles fortes), au moins 1 "metrics" ou "split" (comparaison frappante), des graphiques ("radar", "bar", "line", "donut" avec "chartData"), et éventuellement "cycle", "timeline", "pillars" ou "quote".`;
 
   const sys = `Tu es un Directeur Artistique éditorial d'exception (style ivoire #FAF7F2, bleu nuit #0A1130, bleu électrique #155EEF).
 Tu conçois : ${formatInstruction}, pour l'auditoire "${audience}", style visuel "${imageStyle}".
@@ -66,14 +95,15 @@ Renvoie UNIQUEMENT un objet JSON valide (sans markdown) :
   "theme": "Sous-titre court (3 à 6 mots)",
   "slides": [
     {
-      "kind": "cover | photo | metrics | cycle | pillars | infographic | closing",
+      "kind": "cover | photo | metrics | radar | bar | line | donut | split | cycle | timeline | pillars | quote | infographic | closing",
       "title": "Titre percutant en 2 lignes max (6 à 10 mots)",
       "caption": "Conclusion courte en bas de slide (1 à 2 lignes)",
       "leftCol": "Optionnel : '45 min | Sans agent' ou 'Le chatbot'",
       "rightCol": "Optionnel : '15 min | Avec agent' ou 'L\\'agent'",
-      "pillars": ["Optionnel si kind==='pillars' : 4 points 'Titre | explication'"],
+      "chartData": "Optionnel si kind in [radar,bar,line,donut] : lignes 'Libellé : Valeur' ou 'Libellé : Val1 | Val2'",
+      "pillars": ["Optionnel si kind in [pillars,timeline] : 4 points 'Titre | explication'"],
       "columns": [{"name":"Option","tag":"Sous-titre","items":["Point 1","Point 2","Point 3"],"ideal":"Idéal pour : ..."}],
-      "quote": "Optionnel si kind==='infographic'",
+      "quote": "Optionnel si kind in [quote,infographic]",
       "visualMetaphor": "Métaphore visuelle concrète en français",
       "imagePrompt": "Prompt ANGLAIS soigné (horizontal), métaphore concrète (zéro cliché abstrait), cohérent avec : ${styleDesc}"
     }
@@ -123,39 +153,67 @@ async function fetchWithTimeout(url, options, ms = 35000) {
   return { ...parsed, mode: 'gemini' };
 }
 
-export async function generateImageWithGemini(prompt) {
+export async function generateImageWithGemini(prompt, signal = null) {
   const key = getGeminiKey();
   if (!key) throw new Error('Ajoutez votre clé gratuite Gemini pour générer des images automatiquement.');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 60000);
-  let res;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ['IMAGE'] }
-      }),
-      signal: ctrl.signal
-    });
-  } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Délai dépassé (60 s) lors de la génération d’image.');
-    throw e;
-  } finally {
-    clearTimeout(timer);
+
+  let lastErr = null;
+  for (let i = 0; i < IMAGE_MODELS.length; i++) {
+    const model = IMAGE_MODELS[i];
+    const linked = createLinkedAbort(60000, signal);
+    let res;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] }
+        }),
+        signal: linked.signal
+      });
+    } catch (e) {
+      if (linked.isExternalAbort()) {
+        const err = new Error('Génération annulée.');
+        err.name = 'AbortError';
+        throw err;
+      }
+      if (e?.name === 'AbortError') throw new Error('Délai dépassé (60 s) lors de la génération d’image.');
+      throw e;
+    } finally {
+      linked.cleanup();
+    }
+
+    if (res.status === 404 && i < IMAGE_MODELS.length - 1) {
+      lastErr = new Error(`Modèle image indisponible (${model}, 404).`);
+      continue;
+    }
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const errJson = await res.json();
+        detail = String(errJson?.error?.message || '').toLowerCase();
+      } catch {}
+      if (res.status === 429 || detail.includes('quota')) {
+        throw new Error('Quota Gemini atteint (429 / quota). Patientez une minute ou utilisez la photothèque gratuite.');
+      }
+      if (detail.includes('billing') || detail.includes('facturation')) {
+        throw new Error('Facturation requise sur ce compte Google AI Studio (billing). Utilisez la photothèque gratuite.');
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Clé API Gemini invalide ou refusée (' + res.status + '). Vérifiez votre clé.');
+      }
+      throw new Error('Erreur image Gemini (' + res.status + ').');
+    }
+
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const imgPart = parts.find(p => p.inlineData?.data);
+    if (!imgPart) throw new Error('Aucune image renvoyée par Gemini pour cette slide.');
+    const mime = imgPart.inlineData.mimeType || 'image/png';
+    return `data:${mime};base64,${imgPart.inlineData.data}`;
   }
-  if (!res.ok) {
-    if (res.status === 429) throw new Error('Quota gratuit Gemini atteint (429). Patientez une minute.');
-    if (res.status === 401 || res.status === 403) throw new Error('Clé API Gemini refusée (' + res.status + ').');
-    throw new Error('Erreur image Gemini (' + res.status + ').');
-  }
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const imgPart = parts.find(p => p.inlineData?.data);
-  if (!imgPart) throw new Error('Aucune image renvoyée par Gemini pour cette slide.');
-  const mime = imgPart.inlineData.mimeType || 'image/png';
-  return `data:${mime};base64,${imgPart.inlineData.data}`;
+  throw lastErr || new Error('Aucun modèle image Gemini disponible.');
 }
 
 async function blobToDataUrl(blob) {
@@ -179,27 +237,27 @@ export const IMAGE_PRESETS = [
 const FR_EN_VISUAL = [
   [/\bagent\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'technology'],
   [/\bchatbot\b|\brobot\b|\bautomatis\w*\b/gi, 'robot technology'],
-  [/\bdirigeants?\b|\bpdg\b|\bdécideurs?\b|\bmanager\w*\b/gi, 'business executive'],
-  [/\bréunion\b|\béquipe\b|\bcollaborateurs?\b|\bhumain\w*\b/gi, 'team meeting'],
+  [/\bdirigeants?\b|\bpdg\b|\bdecideurs?\b|\bmanager\w*\b/gi, 'business executive'],
+  [/\breunion\b|\bequipe\b|\bcollaborateurs?\b|\bhumain\w*\b/gi, 'team meeting'],
   [/\bbureau\b|\btravail\b|\bposte\b/gi, 'office desk'],
-  [/\bstratégie\b|\bcroissance\b|\bperformance\b|\bobjectif\w*\b/gi, 'strategy architecture'],
-  [/\bchemin\b|\bparcours\b|\bétape\w*\b/gi, 'pathway modern'],
-  [/\bclient[es]?\b|\bprospects?\b|\bvente\w*\b/gi, 'business meeting'],
+  [/\bstrategie\b|\bcroissance\b|\bperformance\b|\bobjectif\w*\b/gi, 'strategy architecture'],
+  [/\bchemin\b|\bparcours\b|\betape\w*\b/gi, 'pathway modern'],
+  [/\bclient[es]?\b|\bclientes?\b|\bprospects?\b|\bvente\w*\b/gi, 'business meeting'],
   [/\be-?mails?\b|\bmails?\b|\bmessages?\b|\bcommentaire\w*\b/gi, 'laptop workspace'],
-  [/\btemps\b|\bchronomètre\b|\bminutes?\b|\brapporte\b|\bgagn\w*\b/gi, 'watch time'],
-  [/\btechnologie\b|\bdigital\b|\bnumérique\b|\blogiciel\w*\b/gi, 'technology laptop'],
-  [/\bfinance\b|\bbudget\b|\bcoût\w*\b|\beuro\w*\b/gi, 'finance office'],
-  [/\binnovation\b|\bfutur\b|\bidée\w*\b/gi, 'modern architecture'],
-  [/\bformation\b|\bprésentation\b|\bconférence\b/gi, 'conference presentation'],
+  [/\btemps\b|\bchronometre\b|\bminutes?\b|\brapporte\b|\bgagn\w*\b/gi, 'watch time'],
+  [/\btechnologie\b|\bdigital\b|\bnumerique\b|\blogiciel\w*\b/gi, 'technology laptop'],
+  [/\bfinance\b|\bbudget\b|\bcout\w*\b|\beuro\w*\b/gi, 'finance office'],
+  [/\binnovation\b|\bfutur\b|\bidee\w*\b/gi, 'modern architecture'],
+  [/\bformation\b|\bpresentation\b|\bconference\b/gi, 'conference presentation'],
   [/\bprojet\w*\b|\bplan\w*\b|\bstructure\w*\b/gi, 'notebook desk'],
-  [/\bjouer\b|\baction\b|\bdémarr\w*\b|\bcommenc\w*\b/gi, 'workspace coffee']
+  [/\bjouer\b|\baction\b|\bdemarr\w*\b|\bcommenc\w*\b/gi, 'workspace coffee']
 ];
 
 const STOP_WORDS = new Set([
   'un','une','des','le','la','les','du','de','au','aux','et','ou','en','dans','sur','sous','pour','par','avec','sans',
-  'vous','nous','ils','elles','il','elle','on','qui','que','quoi','dont','est','sont','fait','faire','agit','répond',
+  'vous','nous','ils','elles','il','elle','on','qui','que','quoi','dont','est','sont','fait','faire','agit','repond',
   'votre','vos','notre','nos','mon','ma','mes','son','sa','ses','ce','cet','cette','ces','tout','tous','toute','plus',
-  'pas','ne','se','sa','comment','fonctionne','fixez','choisit','vérifie','adapte','capot','ici','très','bien','être',
+  'pas','ne','se','sa','comment','fonctionne','fixez','choisit','verifie','adapte','capot','ici','tres','bien','etre',
   'the','and','for','with','from','that','this','your','our','are','was','has','have','can','not','but','you','all'
 ]);
 
@@ -215,7 +273,7 @@ const FALLBACK_QUERIES = [
 ];
 
 export function frToEnVisualQuery(raw) {
-  let q = String(raw || '').trim();
+  let q = String(raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   for (const [re, rep] of FR_EN_VISUAL) q = q.replace(re, rep);
   return q.replace(/\s+/g, ' ').trim();
 }
@@ -249,63 +307,93 @@ export function getPollinationsCooldownSec() {
 }
 
 /* 100% free AI image generation with NO API key (Pollinations Flux — strictly 1 request / 45s to avoid rate-limit placeholder) */
-export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999), presetId = 'photo', variantIdx = 0) {
+export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999), presetId = 'photo', variantIdx = 0, signal = null) {
+  if (presetId && typeof presetId === 'object' && 'aborted' in presetId) {
+    signal = presetId;
+    presetId = 'photo';
+    variantIdx = 0;
+  }
   const wait = getPollinationsCooldownSec();
   if (wait > 0) throw new Error(`Pollinations gratuit limite à 1 image toutes les 45 s (patientez ${wait} s, ou utilisez la photothèque gratuite / votre clé gratuite Gemini).`);
-  lastPollinationsAt = Date.now();
   const clean = buildFreeVisualPrompt(prompt, presetId, variantIdx);
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45000);
+  const linked = createLinkedAbort(45000, signal);
   try {
-    const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+    const res = await fetch(url, { mode: 'cors', signal: linked.signal });
     if (res.status === 429) throw new Error('Limite gratuite Pollinations atteinte (1 image / 45 s). Utilisez la photothèque gratuite ou votre clé Gemini.');
     if (!res.ok) throw new Error('Service image gratuit occupé (' + res.status + '). Réessayez dans 45 s.');
-    return await blobToDataUrl(await res.blob());
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.startsWith('image/')) throw new Error('Réponse image invalide du générateur gratuit. Réessayez ou utilisez la photothèque.');
+    const dataUrl = await blobToDataUrl(await res.blob());
+    lastPollinationsAt = Date.now();
+    return dataUrl;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Délai dépassé sur le générateur gratuit.');
+    if (linked.isExternalAbort()) {
+      const err = new Error('Génération annulée.');
+      err.name = 'AbortError';
+      throw err;
+    }
+    if (e?.name === 'AbortError') throw new Error('Délai dépassé sur le générateur gratuit.');
     throw e;
   } finally {
-    clearTimeout(timer);
+    linked.cleanup();
   }
 }
 
 /* 100% free commercial-use stock photo search with NO API key (Openverse photographs only) */
-export async function searchOpenversePhotos(query) {
+export async function searchOpenversePhotos(query, signal = null) {
   const q = String(query || 'office workspace').trim().slice(0, 80);
   const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=12&license_type=commercial&category=photograph&mature=false`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
-  const data = await res.json();
-  return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
-    thumb: r.thumbnail || r.url,
-    url: r.url || r.thumbnail,
-    creator: r.creator || 'Openverse',
-    license: (r.license || 'CC').toUpperCase()
-  }));
+  const linked = createLinkedAbort(12000, signal);
+  try {
+    const res = await fetch(url, { signal: linked.signal });
+    if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
+    const data = await res.json();
+    return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
+      thumb: r.thumbnail || r.url,
+      url: r.url || r.thumbnail,
+      creator: r.creator || 'Openverse',
+      license: (r.license || 'CC').toUpperCase()
+    }));
+  } catch (e) {
+    if (linked.isExternalAbort()) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
+    if (e?.name === 'AbortError') throw new Error('Délai dépassé sur Openverse.');
+    throw e;
+  } finally {
+    linked.cleanup();
+  }
 }
 
 /* 100% free Wikimedia Commons real-photo search (no API key, no 45s limit, CORS origin=*) */
-export async function searchWikimediaPhotos(query) {
+export async function searchWikimediaPhotos(query, signal = null) {
   const q = String(query || 'office workspace').trim().slice(0, 80);
   const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=15&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1080&format=json&origin=*`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Wikimedia Commons indisponible (' + res.status + ').');
-  const data = await res.json();
-  const pages = Object.values(data?.query?.pages || {});
-  return pages
-    .map(p => p.imageinfo?.[0])
-    .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
-    .map(info => ({
-      thumb: info.thumburl || info.url,
-      url: info.thumburl || info.url,
-      creator: 'Wikimedia Commons',
-      license: 'LIBRE'
-    }));
+  const linked = createLinkedAbort(12000, signal);
+  try {
+    const res = await fetch(url, { signal: linked.signal });
+    if (!res.ok) throw new Error('Wikimedia Commons indisponible (' + res.status + ').');
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+    return pages
+      .map(p => p.imageinfo?.[0])
+      .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
+      .map(info => ({
+        thumb: info.thumburl || info.url,
+        url: info.thumburl || info.url,
+        creator: 'Wikimedia Commons',
+        license: 'LIBRE'
+      }));
+  } catch (e) {
+    if (linked.isExternalAbort()) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
+    if (e?.name === 'AbortError') throw new Error('Délai dépassé sur Wikimedia Commons.');
+    throw e;
+  } finally {
+    linked.cleanup();
+  }
 }
 
-async function queryBothPhotoAPIs(q) {
-  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(q), searchWikimediaPhotos(q)]);
+async function queryBothPhotoAPIs(q, signal = null) {
+  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(q, signal), searchWikimediaPhotos(q, signal)]);
   const out = [];
   if (ov.status === 'fulfilled') out.push(...ov.value);
   if (wm.status === 'fulfilled') out.push(...wm.value);
@@ -313,7 +401,7 @@ async function queryBothPhotoAPIs(q) {
 }
 
 /* Combined instant free photo search with smart 2-word extraction + guaranteed fallback */
-export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
+export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0, signal = null) {
   const kw = extractVisualKeywords(rawQuery);
   const candidates = [];
   if (kw) candidates.push(kw);
@@ -323,7 +411,8 @@ export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
 
   let lastErr = null;
   for (const q of candidates) {
-    const res = await queryBothPhotoAPIs(q);
+    if (signal?.aborted) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
+    const res = await queryBothPhotoAPIs(q, signal);
     if (res.items.length) return res.items.slice(0, 12);
     if (res.allFailed) lastErr = res.err;
   }
@@ -331,14 +420,99 @@ export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
   return [];
 }
 
-export async function urlToSafeDataUrl(url) {
+async function fetchCorsImageDataUrl(url, signal = null) {
+  const linked = createLinkedAbort(15000, signal);
   try {
-    const res = await fetch(url, { mode: 'cors' });
-    if (!res.ok) return url;
-    return await blobToDataUrl(await res.blob());
+    const res = await fetch(url, { mode: 'cors', signal: linked.signal });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob || !blob.size) return null;
+    return await blobToDataUrl(blob);
   } catch {
-    return url;
+    return null;
+  } finally {
+    linked.cleanup();
   }
+}
+
+function loadCorsImageToDataUrl(url, signal = null) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    if (signal?.aborted) { resolve(null); return; }
+    let settled = false;
+    const done = val => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(val);
+    };
+    const onAbort = () => done(null);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => done(null), 12000);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try {
+        const nw = im.naturalWidth || im.width;
+        const nh = im.naturalHeight || im.height;
+        if (!nw || !nh) { done(null); return; }
+        const scale = Math.min(1, 1400 / Math.max(nw, nh));
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext('2d');
+        if (!ctx) { done(null); return; }
+        ctx.drawImage(im, 0, 0, w, h);
+        const out = cv.toDataURL('image/jpeg', 0.85);
+        cv.width = 0; cv.height = 0;
+        done(out || null);
+      } catch {
+        done(null);
+      }
+    };
+    im.onerror = () => done(null);
+    im.src = url;
+  });
+}
+
+function isAllowedCorsHost(url) {
+  try {
+    return CORS_IMAGE_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export async function urlToSafeDataUrl(url, fallbackThumb = '', signal = null) {
+  if (!url) return null;
+  if (typeof url === 'string' && url.startsWith('data:image/')) return url;
+
+  // Niveau 1 : hôtes autorisés par CSP connect-src
+  if (isAllowedCorsHost(url)) {
+    const res = await fetchCorsImageDataUrl(url, signal);
+    if (res) return res;
+  } else {
+    // Niveau 2 : Image CORS + dessin canvas <= 1400px
+    const res = await loadCorsImageToDataUrl(url, signal);
+    if (res) return res;
+  }
+
+  // Niveau 3 : fallback sur la miniature si différente
+  if (fallbackThumb && fallbackThumb !== url) {
+    if (isAllowedCorsHost(fallbackThumb)) {
+      const res = await fetchCorsImageDataUrl(fallbackThumb, signal);
+      if (res) return res;
+    } else {
+      const res = await loadCorsImageToDataUrl(fallbackThumb, signal);
+      if (res) return res;
+    }
+  }
+
+  // Niveau 4 : ne jamais renvoyer l'URL brute (évite taint canvas à l'export)
+  return null;
 }
 
 /* 100% free local deterministic fallback when no Gemini API key is configured */

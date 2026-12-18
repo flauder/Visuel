@@ -1,15 +1,7 @@
-================================================================================
-STUDIO EXÉCUTIF PWA — CODE COMPLET POUR AUDIT MULTI-LLM
-Dépôt : https://github.com/flauder/Visuel (branche studio-aurora-mobile)
-URL live : https://flauder.github.io/Visuel/
-Date : 2026-12-18T11:05:21.068Z
-Fichiers inclus (10) : index.html, manifest.webmanifest, sw.js, app/styles.css, app/voice.js, app/gemini.js, app/renderer.js, app/coach.js, app/exports.js, app/main.js
-================================================================================
+# STUDIO EXÉCUTIF PWA — CODE COMPLET CONSOLIDÉ
 
-================================================================================
-FILE: index.html (468 lines, 27455 chars)
-================================================================================
 
+==================== index.html ====================
 <!doctype html>
 <html lang="fr">
 <head>
@@ -17,7 +9,7 @@ FILE: index.html (468 lines, 27455 chars)
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FAF7F2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://image.pollinations.ai https://api.openverse.org https://commons.wikimedia.org; img-src 'self' data: blob: https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://image.pollinations.ai https://api.openverse.org https://commons.wikimedia.org https://upload.wikimedia.org; img-src 'self' data: blob: https:; font-src 'self'; worker-src 'self'; form-action 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
 <title>Studio Exécutif — Création &amp; Voix (Mobile &amp; PC)</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" type="image/png">
@@ -113,7 +105,7 @@ FILE: index.html (468 lines, 27455 chars)
 
       <div class="mt-16">
         <label class="field-label" for="author-input">Votre signature</label>
-        <input id="author-input" class="txt" type="text" maxlength="80" value="Xavier Flauder" placeholder="Ex. Xavier Flauder">
+        <input id="author-input" class="txt" type="text" maxlength="80" value="" placeholder="Votre nom ou marque">
       </div>
 
       <div class="btn-row">
@@ -199,6 +191,7 @@ FILE: index.html (468 lines, 27455 chars)
             <button type="button" class="btn btn-ghost btn-sm" id="btn-save-json">Sauver .json</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-load-json">Ouvrir .json</button>
           </div>
+          <span id="save-indicator" class="save-hint"></span>
           <div id="stage3-status" class="status-banner hidden mt-12" role="status" aria-live="polite"></div>
         </div>
 
@@ -298,23 +291,7 @@ FILE: index.html (468 lines, 27455 chars)
         <div class="card">
           <div class="row-between mb-12">
             <strong class="card-title">Modifier cette slide</strong>
-            <select id="edit-kind" class="txt select-compact" aria-label="Forme de la page">
-              <option value="cover">Couverture (Glissez →)</option>
-              <option value="photo">Visuel bord-à-bord</option>
-              <option value="photo-round">Carte arrondie</option>
-              <option value="radar">Radar / Araignée</option>
-              <option value="bar">Graphique Barres</option>
-              <option value="line">Courbe / Tendance</option>
-              <option value="donut">Anneau / Répartition</option>
-              <option value="split">Avant / Après</option>
-              <option value="metrics">Chiffres clés</option>
-              <option value="cycle">Schéma Cycle</option>
-              <option value="timeline">Frise 1 → 4</option>
-              <option value="pillars">4 Piliers pastel</option>
-              <option value="quote">Citation grand format</option>
-              <option value="infographic">Infographie 4 col.</option>
-              <option value="closing">Clôture &amp; CTA</option>
-            </select>
+            <span id="active-kind-badge" class="sb-num"></span>
           </div>
           <div class="stack-12">
             <div id="missing-box" class="missing-box">
@@ -350,7 +327,7 @@ FILE: index.html (468 lines, 27455 chars)
                 <button type="button" class="btn btn-blue btn-sm" id="btn-ov-search">🔍 Chercher</button>
               </div>
               <div class="btn-row mt-4">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-4">🖼 8 choix auto</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-4">🖼 Photos auto</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-free-ai">🤖 1 image IA</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-one">✨ Gemini</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-upload-one">📷 Importer</button>
@@ -362,6 +339,16 @@ FILE: index.html (468 lines, 27455 chars)
             <div id="chart-data-wrap" class="hidden">
               <label class="field-label" for="edit-chart">Données du graphique / radar (Libellé : Valeur ou Val1 | Val2)</label>
               <textarea id="edit-chart" class="txt" rows="4" placeholder="Vitesse : 92 | 45&#10;Qualité : 88 | 62&#10;Coût : 82 | 48&#10;Autonomie : 90 | 35&#10;Contrôle : 95 | 72"></textarea>
+            </div>
+
+            <div id="list-data-wrap" class="hidden">
+              <label class="field-label" for="edit-list">Éléments (1 par ligne : Titre | Explication)</label>
+              <textarea id="edit-list" class="txt" rows="4" placeholder="Étape 1 | Clarifier l’objectif&#10;Étape 2 | Structurer les preuves&#10;Étape 3 | Déployer simplement&#10;Étape 4 | Mesurer l’impact"></textarea>
+            </div>
+
+            <div id="quote-data-wrap" class="hidden">
+              <label class="field-label" for="edit-quote">Citation mise en avant</label>
+              <textarea id="edit-quote" class="txt" rows="2" placeholder="Votre phrase clé ou citation…"></textarea>
             </div>
 
             <div>
@@ -431,6 +418,7 @@ FILE: index.html (468 lines, 27455 chars)
           <div class="kpi-box"><strong id="kpi-time">0 s</strong><span>Durée</span></div>
           <div class="kpi-box" id="kpi-box-wpm"><strong id="kpi-wpm">—</strong><span>Mots / min</span></div>
           <div class="kpi-box" id="kpi-box-fillers"><strong id="kpi-fillers">0</strong><span>Tics</span></div>
+          <div class="kpi-box" id="kpi-box-score"><strong id="kpi-score">—</strong><span>Score</span></div>
         </div>
 
         <div>
@@ -479,10 +467,7 @@ FILE: index.html (468 lines, 27455 chars)
 </html>
 
 
-================================================================================
-FILE: manifest.webmanifest (20 lines, 774 chars)
-================================================================================
-
+==================== manifest.webmanifest ====================
 {
   "name": "Studio Exécutif — Voix & DA",
   "short_name": "Studio",
@@ -504,10 +489,7 @@ FILE: manifest.webmanifest (20 lines, 774 chars)
 }
 
 
-================================================================================
-FILE: sw.js (82 lines, 3054 chars)
-================================================================================
-
+==================== sw.js ====================
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
 const VERSION='studio-editorial-v4.0';
 const CORE=[
@@ -520,6 +502,7 @@ const CORE=[
  './app/renderer.js',
  './app/coach.js',
  './app/exports.js',
+ './app/storage.js',
  './studio-guide.html',
  './studio-guide.css',
  './studio-aurora.css',
@@ -534,8 +517,8 @@ const CORE=[
  './studio-quality.js','./studio-companion.js','./studio-companion.css',
  './studio-mobile.css',
  './studio-mobile.webmanifest',
- './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2',
- './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2',
+ './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-500-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2','./fonts/inter-latin-800-normal.woff2',
+ './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-500-normal.woff2','./fonts/inter-latin-ext-600-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2','./fonts/inter-latin-ext-800-normal.woff2',
  './icons/apple-touch-icon.png','./icons/icon-512.png','./icons/icon-maskable-512.png',
  './icons/favicon-32.png',
  './icons/icon-192.png'
@@ -543,11 +526,7 @@ const CORE=[
 // Ressources secondaires : récupérées et mises en cache à la première utilisation.
 // Leur absence ne peut plus empêcher l'installation du parcours guidé.
 const OPTIONAL=[
- './vendor/jspdf.umd.min.js','./vendor/pptxgen.bundle.js',
- './fonts/inter-latin-400-normal.woff2',
- './fonts/inter-latin-700-normal.woff2',
- './fonts/inter-latin-ext-400-normal.woff2',
- './fonts/inter-latin-ext-700-normal.woff2'
+ './vendor/jspdf.umd.min.js','./vendor/pptxgen.bundle.js'
 ];
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(VERSION).then(async cache=>{await cache.addAll(CORE);await Promise.allSettled(OPTIONAL.map(url=>cache.add(url)))}).then(()=>self.skipWaiting()));
@@ -561,12 +540,26 @@ self.addEventListener('activate',event=>{
 });
 async function onlineFirst(request){
  const cache=await caches.open(VERSION);
+ const cached=await cache.match(request,{ignoreSearch:true});
+ if(cached){
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(),3500);
+  try{
+   const response=await fetch(request,{signal:ctrl.signal});
+   if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
+   return response;
+  }catch{
+   return cached;
+  }finally{
+   clearTimeout(timer);
+  }
+ }
  try{
   const response=await fetch(request);
   if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
   return response;
  }catch{
-  return await cache.match(request,{ignoreSearch:true})||Response.error();
+  return cached||Response.error();
  }
 }
 async function cacheFirst(request){
@@ -591,10 +584,7 @@ self.addEventListener('fetch',event=>{
 
 
 
-================================================================================
-FILE: app/styles.css (343 lines, 18852 chars)
-================================================================================
-
+==================== app/styles.css ====================
 @font-face{font-family:'Inter';font-weight:400;font-style:normal;font-display:swap;src:url('../fonts/inter-latin-400-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0152-0153,U+2013-2026,U+20AC,U+2190-2193}
 @font-face{font-family:'Inter';font-weight:500;font-style:normal;font-display:swap;src:url('../fonts/inter-latin-500-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0152-0153,U+2013-2026,U+20AC,U+2190-2193}
 @font-face{font-family:'Inter';font-weight:600;font-style:normal;font-display:swap;src:url('../fonts/inter-latin-600-normal.woff2') format('woff2');unicode-range:U+0000-00FF,U+0152-0153,U+2013-2026,U+20AC,U+2190-2193}
@@ -728,6 +718,7 @@ input.txt,textarea.txt,select.txt{
 .btn-ghost{background:#fff;border-color:var(--line);color:var(--ink)}
 .btn-ghost:hover{border-color:#B8C4E0;background:#F8FAFC}
 .btn-danger{background:var(--err);color:#fff}
+.btn.listening{background:var(--err);border-color:var(--err);color:#fff;animation:pulse 1.3s infinite}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn-sm{padding:8px 13px;font-size:12.5px;border-radius:10px}
 .btn-grow{flex:1}
@@ -779,7 +770,7 @@ input.txt,textarea.txt,select.txt{
 
 /* Coach mode */
 .coach-grid{display:grid;grid-template-columns:minmax(0,480px) minmax(0,1fr);gap:24px;align-items:start}
-.kpi-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .kpi-box{background:var(--ivory);border:1px solid var(--line);border-radius:14px;padding:13px;text-align:center}
 .kpi-box strong{display:block;font-size:24px;font-weight:800;color:var(--ink);letter-spacing:-.03em}
 .kpi-box span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
@@ -891,9 +882,14 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
 
 /* Collapsible advanced options */
 .adv-box{border-top:1px solid var(--line);padding-top:10px}
-.adv-box summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);list-style:none}
+.adv-box summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .adv-box summary::-webkit-details-marker{display:none}
+.adv-box summary::after{content:'▾';font-size:12px;transition:transform .15s ease;flex-shrink:0}
 .adv-box[open] summary{color:var(--ink)}
+.adv-box[open] summary::after{transform:rotate(180deg)}
+
+.save-hint{display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-top:8px;min-height:16px}
+.save-hint.warn{color:var(--warn)}
 
 /* Per-slide missing-element coach box */
 .missing-box{
@@ -925,6 +921,8 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
   .mobile-nav{display:grid}
   .wrap{padding:16px 14px calc(var(--nav-h) + 28px)}
   .opts-grid,.studio-grid,.coach-grid{grid-template-columns:1fr}
+  .kpi-strip{grid-template-columns:repeat(2,1fr)}
+  textarea.idea,input.txt,textarea.txt,select.txt{font-size:16px}
   .da-reply{flex-direction:column}
   .btn{width:100%}
   .btn-sm{width:auto}
@@ -934,15 +932,203 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
   .chip-btn{padding:7px 10px;font-size:12px;gap:5px}
   .top-actions{gap:6px}
 }
+@media(max-width:380px){
+  .topbar{padding:8px 10px;gap:6px}
+  .brand{font-size:16px;gap:4px}
+  .top-actions{gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .chip-btn{padding:6px 8px;font-size:11px;gap:4px}
+}
 @media(prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
 
 
-================================================================================
-FILE: app/voice.js (118 lines, 3883 chars)
-================================================================================
+==================== app/storage.js ====================
+/* Local project persistence: localStorage metadata + IndexedDB media store. */
 
+const STORAGE_DB = 'studio-executif-media';
+const STORAGE_STORE = 'images';
+const STORAGE_STATE_KEY = 'studio.pwa.v5.state';
+const STORAGE_IDB_PREFIX = '__idb__:';
+
+function STORAGE_openDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(STORAGE_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORAGE_STORE)) db.createObjectStore(STORAGE_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+let STORAGE_writeQueue = Promise.resolve();
+
+function STORAGE_enqueueWrite(task) {
+  const next = STORAGE_writeQueue.then(task, task);
+  STORAGE_writeQueue = next.catch(() => {});
+  return next;
+}
+
+function STORAGE_tx(db, mode, fn) {
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORAGE_STORE, mode);
+      const store = tx.objectStore(STORAGE_STORE);
+      const res = fn(store);
+      tx.oncomplete = () => resolve(res && 'result' in res ? res.result : true);
+      tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+export async function compressImageDataUrl(dataUrl, maxDim = 1400, quality = 0.85) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return dataUrl;
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return dataUrl;
+  return new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const nw = im.naturalWidth || im.width;
+        const nh = im.naturalHeight || im.height;
+        if (!nw || !nh) { resolve(dataUrl); return; }
+        const scale = Math.min(1, maxDim / Math.max(nw, nh));
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext('2d');
+        if (!ctx) { resolve(dataUrl); return; }
+        ctx.drawImage(im, 0, 0, w, h);
+        const out = cv.toDataURL('image/jpeg', quality);
+        cv.width = 0; cv.height = 0;
+        resolve(out && out.length < dataUrl.length ? out : (scale < 1 ? out : dataUrl));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    im.onerror = () => resolve(dataUrl);
+    im.src = dataUrl;
+  });
+}
+
+export function clearStoredImages() {
+  return STORAGE_enqueueWrite(async () => {
+    const db = await STORAGE_openDb();
+    if (!db) return;
+    try {
+      await STORAGE_tx(db, 'readwrite', store => store.clear());
+    } catch {} finally {
+      try { db.close(); } catch {}
+    }
+  });
+}
+
+export function saveProjectState(stateSnap) {
+  return STORAGE_enqueueWrite(async () => {
+    const clone = { ...stateSnap, slides: Array.isArray(stateSnap?.slides) ? stateSnap.slides.map(s => ({ ...s })) : [] };
+    const db = await STORAGE_openDb();
+    let idbOk = !!db;
+    let stripped = false;
+
+    if (db) {
+      try {
+        await STORAGE_tx(db, 'readwrite', store => {
+          store.clear();
+          clone.slides.forEach((s, idx) => {
+            if (typeof s.image === 'string' && s.image.startsWith('data:image/')) {
+              const key = `slide_${idx}`;
+              store.put(s.image, key);
+              s.image = STORAGE_IDB_PREFIX + key;
+            }
+          });
+        });
+      } catch {
+        idbOk = false;
+      } finally {
+        try { db.close(); } catch {}
+      }
+    }
+
+    if (!idbOk) {
+      clone.slides.forEach(s => {
+        if (typeof s.image === 'string' && s.image.startsWith('data:image/')) {
+          s.image = '';
+          stripped = true;
+        }
+      });
+    }
+
+    try {
+      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(clone));
+      return { ok: true, idb: idbOk, stripped };
+    } catch {
+      try {
+        clone.slides.forEach(s => { if (s.image) { s.image = ''; stripped = true; } });
+        localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(clone));
+        return { ok: true, idb: false, stripped: true };
+      } catch {
+        return { ok: false, idb: false, stripped: true };
+      }
+    }
+  });
+}
+
+export async function loadProjectState() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_STATE_KEY) || 'null');
+  } catch {
+    return null;
+  }
+  if (!saved || !Array.isArray(saved.slides)) return saved;
+
+  const needsIdb = saved.slides.some(s => typeof s?.image === 'string' && s.image.startsWith(STORAGE_IDB_PREFIX));
+  const hasInline = saved.slides.some(s => typeof s?.image === 'string' && s.image.startsWith('data:image/'));
+
+  if (needsIdb) {
+    const db = await STORAGE_openDb();
+    if (db) {
+      try {
+        for (const s of saved.slides) {
+          if (typeof s?.image === 'string' && s.image.startsWith(STORAGE_IDB_PREFIX)) {
+            const key = s.image.slice(STORAGE_IDB_PREFIX.length);
+            const val = await STORAGE_tx(db, 'readonly', store => store.get(key));
+            s.image = typeof val === 'string' ? val : '';
+          }
+        }
+      } catch {
+        saved.slides.forEach(s => {
+          if (typeof s?.image === 'string' && s.image.startsWith(STORAGE_IDB_PREFIX)) s.image = '';
+        });
+      } finally {
+        try { db.close(); } catch {}
+      }
+    } else {
+      saved.slides.forEach(s => {
+        if (typeof s?.image === 'string' && s.image.startsWith(STORAGE_IDB_PREFIX)) s.image = '';
+      });
+    }
+  }
+
+  if (hasInline) {
+    saveProjectState(saved).catch(() => {});
+  }
+  return saved;
+}
+
+
+==================== app/voice.js ====================
 /* Unified free Voice Engine: Web Speech API dictation + SpeechSynthesis + voice commands.
  * Works on Chrome, Edge, Safari/iOS, Android without blocking processLocally checks.
  */
@@ -957,6 +1143,12 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
   let rec = null;
   let active = false;
   let baseText = '';
+  let lastResultCount = 0;
+  let resultOffset = 0;
+
+  function resetSegment() {
+    resultOffset = lastResultCount;
+  }
 
   function start(initialText = '') {
     if (!SR) {
@@ -965,6 +1157,8 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
     }
     if (active) { stop(); return false; }
     baseText = String(initialText || '').trim();
+    lastResultCount = 0;
+    resultOffset = 0;
     try {
       rec = new SR();
       rec.lang = lang;
@@ -975,11 +1169,12 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
 
       rec.onresult = event => {
         if (!active) return;
+        lastResultCount = event.results.length;
         const segments = [];
         let isFinal = false;
-        for (let i = 0; i < event.results.length; i++) {
+        for (let i = resultOffset; i < event.results.length; i++) {
           const piece = String(event.results[i][0]?.transcript || '').trim();
-          if (piece) segments.push(piece);
+          if (piece && piece !== segments[segments.length - 1]) segments.push(piece);
           if (i === event.results.length - 1 && event.results[i].isFinal) isFinal = true;
         }
         const spoken = segments.join(' ');
@@ -988,6 +1183,7 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
       };
 
       rec.onerror = event => {
+        if (event.error === 'aborted') return;
         const map = {
           'not-allowed': 'Accès au micro refusé. Autorisez le microphone dans votre navigateur.',
           'no-speech': 'Aucune voix détectée. Parlez plus près du micro.',
@@ -1016,13 +1212,16 @@ export function createDictation({ lang = 'fr-FR', continuous = true, onTranscrip
   function stop() {
     active = false;
     if (rec) {
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
       try { rec.stop(); } catch {}
       rec = null;
     }
     onState?.(false);
   }
 
-  return { start, stop, isActive: () => active };
+  return { start, stop, resetSegment, isActive: () => active };
 }
 
 let cachedVoices = [];
@@ -1062,10 +1261,7 @@ export function detectVoiceCommand(spoken) {
 }
 
 
-================================================================================
-FILE: app/gemini.js (423 lines, 22018 chars)
-================================================================================
-
+==================== app/gemini.js ====================
 /* Gemini API client (free Google AI Studio tier) + 100% offline local fallback.
  * Key is stored ONLY in localStorage and sent via x-goog-api-key header (never in URL).
  */
@@ -1073,7 +1269,32 @@ FILE: app/gemini.js (423 lines, 22018 chars)
 const KEY_STORAGE = 'studio.geminiKey';
 const LEGACY_KEYS = ['studio.da.geminiKey', 'studio.v4.geminiKey', 'studio-executif-gemini-key'];
 const TEXT_MODEL = 'gemini-2.5-flash';
-const IMAGE_MODEL = 'gemini-2.5-flash-image';
+const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+const CORS_IMAGE_HOSTS = new Set(['api.openverse.org', 'upload.wikimedia.org', 'image.pollinations.ai']);
+
+function createLinkedAbort(ms, externalSignal) {
+  const ctrl = new AbortController();
+  const onExt = () => ctrl.abort(externalSignal?.reason || new DOMException('Aborted', 'AbortError'));
+  if (externalSignal) {
+    if (externalSignal.aborted) onExt();
+    else externalSignal.addEventListener('abort', onExt, { once: true });
+  }
+  const timer = setTimeout(() => {
+    try {
+      ctrl.abort(typeof DOMException !== 'undefined' ? new DOMException('Timeout réseau', 'AbortError') : undefined);
+    } catch {
+      ctrl.abort();
+    }
+  }, ms);
+  return {
+    signal: ctrl.signal,
+    cleanup() {
+      clearTimeout(timer);
+      if (externalSignal) externalSignal.removeEventListener('abort', onExt);
+    },
+    isExternalAbort: () => !!externalSignal?.aborted
+  };
+}
 
 export const STYLE_PROMPTS = {
   photoreal: 'Ultra photorealistic editorial photograph, natural warm daylight, 35mm lens, shallow depth of field, clean minimalist visual metaphor, warm ivory and deep navy tones, no random text',
@@ -1098,8 +1319,12 @@ export function getGeminiKey() {
 export function setGeminiKey(val) {
   try {
     const v = String(val || '').trim();
-    if (v) localStorage.setItem(KEY_STORAGE, v);
-    else localStorage.removeItem(KEY_STORAGE);
+    if (v) {
+      localStorage.setItem(KEY_STORAGE, v);
+    } else {
+      localStorage.removeItem(KEY_STORAGE);
+      for (const old of LEGACY_KEYS) localStorage.removeItem(old);
+    }
   } catch {}
 }
 
@@ -1119,9 +1344,9 @@ export async function analyzeWithDA({ idea, audience, format, pageCount, imageSt
     ? `- Crée EXACTEMENT 1 seule slide autonome et complète (pas de pagination).
 - Si le sujet compare plusieurs options, outils, piliers ou étapes, utilise kind="infographic" avec "columns" (4 objets { "name", "tag", "items": ["Point 1", "Point 2", "Point 3"], "ideal": "Idéal pour : ..." }) et "quote".
 - Sinon, utilise kind="photo" ou kind="metrics".`
-    : `- Si tu crées 1 page : kind="infographic" ou "photo"/"metrics".
+    : `- Si tu crées 1 page : kind="infographic" ou "photo"/"metrics"/"radar"/"bar".
 - Si tu crées plusieurs pages : Slide 1 DOIT avoir kind="cover", dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire.".
-- Varie les slides intermédiaires : surtout "photo" (métaphores visuelles fortes), au moins 1 "metrics" (comparaison chiffrée frappante), éventuellement 1 "cycle" ou 1 "pillars".`;
+- Varie les slides intermédiaires : "photo" (métaphores visuelles fortes), au moins 1 "metrics" ou "split" (comparaison frappante), des graphiques ("radar", "bar", "line", "donut" avec "chartData"), et éventuellement "cycle", "timeline", "pillars" ou "quote".`;
 
   const sys = `Tu es un Directeur Artistique éditorial d'exception (style ivoire #FAF7F2, bleu nuit #0A1130, bleu électrique #155EEF).
 Tu conçois : ${formatInstruction}, pour l'auditoire "${audience}", style visuel "${imageStyle}".
@@ -1134,14 +1359,15 @@ Renvoie UNIQUEMENT un objet JSON valide (sans markdown) :
   "theme": "Sous-titre court (3 à 6 mots)",
   "slides": [
     {
-      "kind": "cover | photo | metrics | cycle | pillars | infographic | closing",
+      "kind": "cover | photo | metrics | radar | bar | line | donut | split | cycle | timeline | pillars | quote | infographic | closing",
       "title": "Titre percutant en 2 lignes max (6 à 10 mots)",
       "caption": "Conclusion courte en bas de slide (1 à 2 lignes)",
       "leftCol": "Optionnel : '45 min | Sans agent' ou 'Le chatbot'",
       "rightCol": "Optionnel : '15 min | Avec agent' ou 'L\\'agent'",
-      "pillars": ["Optionnel si kind==='pillars' : 4 points 'Titre | explication'"],
+      "chartData": "Optionnel si kind in [radar,bar,line,donut] : lignes 'Libellé : Valeur' ou 'Libellé : Val1 | Val2'",
+      "pillars": ["Optionnel si kind in [pillars,timeline] : 4 points 'Titre | explication'"],
       "columns": [{"name":"Option","tag":"Sous-titre","items":["Point 1","Point 2","Point 3"],"ideal":"Idéal pour : ..."}],
-      "quote": "Optionnel si kind==='infographic'",
+      "quote": "Optionnel si kind in [quote,infographic]",
       "visualMetaphor": "Métaphore visuelle concrète en français",
       "imagePrompt": "Prompt ANGLAIS soigné (horizontal), métaphore concrète (zéro cliché abstrait), cohérent avec : ${styleDesc}"
     }
@@ -1191,39 +1417,67 @@ async function fetchWithTimeout(url, options, ms = 35000) {
   return { ...parsed, mode: 'gemini' };
 }
 
-export async function generateImageWithGemini(prompt) {
+export async function generateImageWithGemini(prompt, signal = null) {
   const key = getGeminiKey();
   if (!key) throw new Error('Ajoutez votre clé gratuite Gemini pour générer des images automatiquement.');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 60000);
-  let res;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ['IMAGE'] }
-      }),
-      signal: ctrl.signal
-    });
-  } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Délai dépassé (60 s) lors de la génération d’image.');
-    throw e;
-  } finally {
-    clearTimeout(timer);
+
+  let lastErr = null;
+  for (let i = 0; i < IMAGE_MODELS.length; i++) {
+    const model = IMAGE_MODELS[i];
+    const linked = createLinkedAbort(60000, signal);
+    let res;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] }
+        }),
+        signal: linked.signal
+      });
+    } catch (e) {
+      if (linked.isExternalAbort()) {
+        const err = new Error('Génération annulée.');
+        err.name = 'AbortError';
+        throw err;
+      }
+      if (e?.name === 'AbortError') throw new Error('Délai dépassé (60 s) lors de la génération d’image.');
+      throw e;
+    } finally {
+      linked.cleanup();
+    }
+
+    if (res.status === 404 && i < IMAGE_MODELS.length - 1) {
+      lastErr = new Error(`Modèle image indisponible (${model}, 404).`);
+      continue;
+    }
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const errJson = await res.json();
+        detail = String(errJson?.error?.message || '').toLowerCase();
+      } catch {}
+      if (res.status === 429 || detail.includes('quota')) {
+        throw new Error('Quota Gemini atteint (429 / quota). Patientez une minute ou utilisez la photothèque gratuite.');
+      }
+      if (detail.includes('billing') || detail.includes('facturation')) {
+        throw new Error('Facturation requise sur ce compte Google AI Studio (billing). Utilisez la photothèque gratuite.');
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new Error('Clé API Gemini invalide ou refusée (' + res.status + '). Vérifiez votre clé.');
+      }
+      throw new Error('Erreur image Gemini (' + res.status + ').');
+    }
+
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const imgPart = parts.find(p => p.inlineData?.data);
+    if (!imgPart) throw new Error('Aucune image renvoyée par Gemini pour cette slide.');
+    const mime = imgPart.inlineData.mimeType || 'image/png';
+    return `data:${mime};base64,${imgPart.inlineData.data}`;
   }
-  if (!res.ok) {
-    if (res.status === 429) throw new Error('Quota gratuit Gemini atteint (429). Patientez une minute.');
-    if (res.status === 401 || res.status === 403) throw new Error('Clé API Gemini refusée (' + res.status + ').');
-    throw new Error('Erreur image Gemini (' + res.status + ').');
-  }
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts || [];
-  const imgPart = parts.find(p => p.inlineData?.data);
-  if (!imgPart) throw new Error('Aucune image renvoyée par Gemini pour cette slide.');
-  const mime = imgPart.inlineData.mimeType || 'image/png';
-  return `data:${mime};base64,${imgPart.inlineData.data}`;
+  throw lastErr || new Error('Aucun modèle image Gemini disponible.');
 }
 
 async function blobToDataUrl(blob) {
@@ -1247,27 +1501,27 @@ export const IMAGE_PRESETS = [
 const FR_EN_VISUAL = [
   [/\bagent\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'technology'],
   [/\bchatbot\b|\brobot\b|\bautomatis\w*\b/gi, 'robot technology'],
-  [/\bdirigeants?\b|\bpdg\b|\bdécideurs?\b|\bmanager\w*\b/gi, 'business executive'],
-  [/\bréunion\b|\béquipe\b|\bcollaborateurs?\b|\bhumain\w*\b/gi, 'team meeting'],
+  [/\bdirigeants?\b|\bpdg\b|\bdecideurs?\b|\bmanager\w*\b/gi, 'business executive'],
+  [/\breunion\b|\bequipe\b|\bcollaborateurs?\b|\bhumain\w*\b/gi, 'team meeting'],
   [/\bbureau\b|\btravail\b|\bposte\b/gi, 'office desk'],
-  [/\bstratégie\b|\bcroissance\b|\bperformance\b|\bobjectif\w*\b/gi, 'strategy architecture'],
-  [/\bchemin\b|\bparcours\b|\bétape\w*\b/gi, 'pathway modern'],
-  [/\bclient[es]?\b|\bprospects?\b|\bvente\w*\b/gi, 'business meeting'],
+  [/\bstrategie\b|\bcroissance\b|\bperformance\b|\bobjectif\w*\b/gi, 'strategy architecture'],
+  [/\bchemin\b|\bparcours\b|\betape\w*\b/gi, 'pathway modern'],
+  [/\bclient[es]?\b|\bclientes?\b|\bprospects?\b|\bvente\w*\b/gi, 'business meeting'],
   [/\be-?mails?\b|\bmails?\b|\bmessages?\b|\bcommentaire\w*\b/gi, 'laptop workspace'],
-  [/\btemps\b|\bchronomètre\b|\bminutes?\b|\brapporte\b|\bgagn\w*\b/gi, 'watch time'],
-  [/\btechnologie\b|\bdigital\b|\bnumérique\b|\blogiciel\w*\b/gi, 'technology laptop'],
-  [/\bfinance\b|\bbudget\b|\bcoût\w*\b|\beuro\w*\b/gi, 'finance office'],
-  [/\binnovation\b|\bfutur\b|\bidée\w*\b/gi, 'modern architecture'],
-  [/\bformation\b|\bprésentation\b|\bconférence\b/gi, 'conference presentation'],
+  [/\btemps\b|\bchronometre\b|\bminutes?\b|\brapporte\b|\bgagn\w*\b/gi, 'watch time'],
+  [/\btechnologie\b|\bdigital\b|\bnumerique\b|\blogiciel\w*\b/gi, 'technology laptop'],
+  [/\bfinance\b|\bbudget\b|\bcout\w*\b|\beuro\w*\b/gi, 'finance office'],
+  [/\binnovation\b|\bfutur\b|\bidee\w*\b/gi, 'modern architecture'],
+  [/\bformation\b|\bpresentation\b|\bconference\b/gi, 'conference presentation'],
   [/\bprojet\w*\b|\bplan\w*\b|\bstructure\w*\b/gi, 'notebook desk'],
-  [/\bjouer\b|\baction\b|\bdémarr\w*\b|\bcommenc\w*\b/gi, 'workspace coffee']
+  [/\bjouer\b|\baction\b|\bdemarr\w*\b|\bcommenc\w*\b/gi, 'workspace coffee']
 ];
 
 const STOP_WORDS = new Set([
   'un','une','des','le','la','les','du','de','au','aux','et','ou','en','dans','sur','sous','pour','par','avec','sans',
-  'vous','nous','ils','elles','il','elle','on','qui','que','quoi','dont','est','sont','fait','faire','agit','répond',
+  'vous','nous','ils','elles','il','elle','on','qui','que','quoi','dont','est','sont','fait','faire','agit','repond',
   'votre','vos','notre','nos','mon','ma','mes','son','sa','ses','ce','cet','cette','ces','tout','tous','toute','plus',
-  'pas','ne','se','sa','comment','fonctionne','fixez','choisit','vérifie','adapte','capot','ici','très','bien','être',
+  'pas','ne','se','sa','comment','fonctionne','fixez','choisit','verifie','adapte','capot','ici','tres','bien','etre',
   'the','and','for','with','from','that','this','your','our','are','was','has','have','can','not','but','you','all'
 ]);
 
@@ -1283,7 +1537,7 @@ const FALLBACK_QUERIES = [
 ];
 
 export function frToEnVisualQuery(raw) {
-  let q = String(raw || '').trim();
+  let q = String(raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   for (const [re, rep] of FR_EN_VISUAL) q = q.replace(re, rep);
   return q.replace(/\s+/g, ' ').trim();
 }
@@ -1317,63 +1571,93 @@ export function getPollinationsCooldownSec() {
 }
 
 /* 100% free AI image generation with NO API key (Pollinations Flux — strictly 1 request / 45s to avoid rate-limit placeholder) */
-export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999), presetId = 'photo', variantIdx = 0) {
+export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999), presetId = 'photo', variantIdx = 0, signal = null) {
+  if (presetId && typeof presetId === 'object' && 'aborted' in presetId) {
+    signal = presetId;
+    presetId = 'photo';
+    variantIdx = 0;
+  }
   const wait = getPollinationsCooldownSec();
   if (wait > 0) throw new Error(`Pollinations gratuit limite à 1 image toutes les 45 s (patientez ${wait} s, ou utilisez la photothèque gratuite / votre clé gratuite Gemini).`);
-  lastPollinationsAt = Date.now();
   const clean = buildFreeVisualPrompt(prompt, presetId, variantIdx);
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45000);
+  const linked = createLinkedAbort(45000, signal);
   try {
-    const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+    const res = await fetch(url, { mode: 'cors', signal: linked.signal });
     if (res.status === 429) throw new Error('Limite gratuite Pollinations atteinte (1 image / 45 s). Utilisez la photothèque gratuite ou votre clé Gemini.');
     if (!res.ok) throw new Error('Service image gratuit occupé (' + res.status + '). Réessayez dans 45 s.');
-    return await blobToDataUrl(await res.blob());
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.startsWith('image/')) throw new Error('Réponse image invalide du générateur gratuit. Réessayez ou utilisez la photothèque.');
+    const dataUrl = await blobToDataUrl(await res.blob());
+    lastPollinationsAt = Date.now();
+    return dataUrl;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Délai dépassé sur le générateur gratuit.');
+    if (linked.isExternalAbort()) {
+      const err = new Error('Génération annulée.');
+      err.name = 'AbortError';
+      throw err;
+    }
+    if (e?.name === 'AbortError') throw new Error('Délai dépassé sur le générateur gratuit.');
     throw e;
   } finally {
-    clearTimeout(timer);
+    linked.cleanup();
   }
 }
 
 /* 100% free commercial-use stock photo search with NO API key (Openverse photographs only) */
-export async function searchOpenversePhotos(query) {
+export async function searchOpenversePhotos(query, signal = null) {
   const q = String(query || 'office workspace').trim().slice(0, 80);
   const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=12&license_type=commercial&category=photograph&mature=false`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
-  const data = await res.json();
-  return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
-    thumb: r.thumbnail || r.url,
-    url: r.url || r.thumbnail,
-    creator: r.creator || 'Openverse',
-    license: (r.license || 'CC').toUpperCase()
-  }));
+  const linked = createLinkedAbort(12000, signal);
+  try {
+    const res = await fetch(url, { signal: linked.signal });
+    if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
+    const data = await res.json();
+    return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
+      thumb: r.thumbnail || r.url,
+      url: r.url || r.thumbnail,
+      creator: r.creator || 'Openverse',
+      license: (r.license || 'CC').toUpperCase()
+    }));
+  } catch (e) {
+    if (linked.isExternalAbort()) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
+    if (e?.name === 'AbortError') throw new Error('Délai dépassé sur Openverse.');
+    throw e;
+  } finally {
+    linked.cleanup();
+  }
 }
 
 /* 100% free Wikimedia Commons real-photo search (no API key, no 45s limit, CORS origin=*) */
-export async function searchWikimediaPhotos(query) {
+export async function searchWikimediaPhotos(query, signal = null) {
   const q = String(query || 'office workspace').trim().slice(0, 80);
   const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=15&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1080&format=json&origin=*`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Wikimedia Commons indisponible (' + res.status + ').');
-  const data = await res.json();
-  const pages = Object.values(data?.query?.pages || {});
-  return pages
-    .map(p => p.imageinfo?.[0])
-    .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
-    .map(info => ({
-      thumb: info.thumburl || info.url,
-      url: info.thumburl || info.url,
-      creator: 'Wikimedia Commons',
-      license: 'LIBRE'
-    }));
+  const linked = createLinkedAbort(12000, signal);
+  try {
+    const res = await fetch(url, { signal: linked.signal });
+    if (!res.ok) throw new Error('Wikimedia Commons indisponible (' + res.status + ').');
+    const data = await res.json();
+    const pages = Object.values(data?.query?.pages || {});
+    return pages
+      .map(p => p.imageinfo?.[0])
+      .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
+      .map(info => ({
+        thumb: info.thumburl || info.url,
+        url: info.thumburl || info.url,
+        creator: 'Wikimedia Commons',
+        license: 'LIBRE'
+      }));
+  } catch (e) {
+    if (linked.isExternalAbort()) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
+    if (e?.name === 'AbortError') throw new Error('Délai dépassé sur Wikimedia Commons.');
+    throw e;
+  } finally {
+    linked.cleanup();
+  }
 }
 
-async function queryBothPhotoAPIs(q) {
-  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(q), searchWikimediaPhotos(q)]);
+async function queryBothPhotoAPIs(q, signal = null) {
+  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(q, signal), searchWikimediaPhotos(q, signal)]);
   const out = [];
   if (ov.status === 'fulfilled') out.push(...ov.value);
   if (wm.status === 'fulfilled') out.push(...wm.value);
@@ -1381,7 +1665,7 @@ async function queryBothPhotoAPIs(q) {
 }
 
 /* Combined instant free photo search with smart 2-word extraction + guaranteed fallback */
-export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
+export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0, signal = null) {
   const kw = extractVisualKeywords(rawQuery);
   const candidates = [];
   if (kw) candidates.push(kw);
@@ -1391,7 +1675,8 @@ export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
 
   let lastErr = null;
   for (const q of candidates) {
-    const res = await queryBothPhotoAPIs(q);
+    if (signal?.aborted) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
+    const res = await queryBothPhotoAPIs(q, signal);
     if (res.items.length) return res.items.slice(0, 12);
     if (res.allFailed) lastErr = res.err;
   }
@@ -1399,14 +1684,99 @@ export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
   return [];
 }
 
-export async function urlToSafeDataUrl(url) {
+async function fetchCorsImageDataUrl(url, signal = null) {
+  const linked = createLinkedAbort(15000, signal);
   try {
-    const res = await fetch(url, { mode: 'cors' });
-    if (!res.ok) return url;
-    return await blobToDataUrl(await res.blob());
+    const res = await fetch(url, { mode: 'cors', signal: linked.signal });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob || !blob.size) return null;
+    return await blobToDataUrl(blob);
   } catch {
-    return url;
+    return null;
+  } finally {
+    linked.cleanup();
   }
+}
+
+function loadCorsImageToDataUrl(url, signal = null) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    if (signal?.aborted) { resolve(null); return; }
+    let settled = false;
+    const done = val => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve(val);
+    };
+    const onAbort = () => done(null);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    const timer = setTimeout(() => done(null), 12000);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try {
+        const nw = im.naturalWidth || im.width;
+        const nh = im.naturalHeight || im.height;
+        if (!nw || !nh) { done(null); return; }
+        const scale = Math.min(1, 1400 / Math.max(nw, nh));
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext('2d');
+        if (!ctx) { done(null); return; }
+        ctx.drawImage(im, 0, 0, w, h);
+        const out = cv.toDataURL('image/jpeg', 0.85);
+        cv.width = 0; cv.height = 0;
+        done(out || null);
+      } catch {
+        done(null);
+      }
+    };
+    im.onerror = () => done(null);
+    im.src = url;
+  });
+}
+
+function isAllowedCorsHost(url) {
+  try {
+    return CORS_IMAGE_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export async function urlToSafeDataUrl(url, fallbackThumb = '', signal = null) {
+  if (!url) return null;
+  if (typeof url === 'string' && url.startsWith('data:image/')) return url;
+
+  // Niveau 1 : hôtes autorisés par CSP connect-src
+  if (isAllowedCorsHost(url)) {
+    const res = await fetchCorsImageDataUrl(url, signal);
+    if (res) return res;
+  } else {
+    // Niveau 2 : Image CORS + dessin canvas <= 1400px
+    const res = await loadCorsImageToDataUrl(url, signal);
+    if (res) return res;
+  }
+
+  // Niveau 3 : fallback sur la miniature si différente
+  if (fallbackThumb && fallbackThumb !== url) {
+    if (isAllowedCorsHost(fallbackThumb)) {
+      const res = await fetchCorsImageDataUrl(fallbackThumb, signal);
+      if (res) return res;
+    } else {
+      const res = await loadCorsImageToDataUrl(fallbackThumb, signal);
+      if (res) return res;
+    }
+  }
+
+  // Niveau 4 : ne jamais renvoyer l'URL brute (évite taint canvas à l'export)
+  return null;
 }
 
 /* 100% free local deterministic fallback when no Gemini API key is configured */
@@ -1490,10 +1860,7 @@ export function generateLocalStoryboard({ idea, audience, pageCount, imageStyle 
 }
 
 
-================================================================================
-FILE: app/renderer.js (1115 lines, 46527 chars)
-================================================================================
-
+==================== app/renderer.js ====================
 /* High-fidelity Canvas 2D renderer for Studio Exécutif PWA.
  * 6 curated editorial themes + 11 visual/shape layouts + 4:5 & 16:9 support.
  */
@@ -1559,20 +1926,59 @@ export const SLIDE_KINDS = [
   { id: 'closing',     label: 'Clôture & Appel à l’action' }
 ];
 
+const IMG_CACHE_MAX = 15;
 const imgCache = new Map();
+
+function fnv1aKey(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${(h >>> 0).toString(36)}_${str.length}`;
+}
+
+export function clearImgCache() {
+  imgCache.clear();
+}
 
 function loadImg(src) {
   if (!src) return Promise.resolve(null);
-  if (imgCache.has(src)) return imgCache.get(src);
+  const key = fnv1aKey(String(src));
+  if (imgCache.has(key)) {
+    const val = imgCache.get(key);
+    imgCache.delete(key);
+    imgCache.set(key, val);
+    return val;
+  }
   const p = new Promise(resolve => {
     const im = new Image();
     im.crossOrigin = 'anonymous';
     im.onload = () => resolve(im);
-    im.onerror = () => resolve(null);
+    im.onerror = () => {
+      imgCache.delete(key);
+      resolve(null);
+    };
     im.src = src;
   });
-  imgCache.set(src, p);
+  if (imgCache.size >= IMG_CACHE_MAX) {
+    const oldest = imgCache.keys().next().value;
+    if (oldest !== undefined) imgCache.delete(oldest);
+  }
+  imgCache.set(key, p);
   return p;
+}
+
+function contrastText(hex) {
+  const clean = String(hex || '').replace('#', '').trim();
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#FFFFFF';
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const lin = c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return L > 0.42 ? '#0A1130' : '#FFFFFF';
 }
 
 function wrapTextInfo(ctx, text, maxW, maxLines = 4) {
@@ -1697,7 +2103,7 @@ function drawTimeline(ctx, x, y, w, h, pillars, T) {
     const cy = y + 20 + i * rowH;
     ctx.fillStyle = T.accent;
     ctx.beginPath(); ctx.arc(lineX, cy + 28, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = contrastText(T.accent);
     ctx.font = '800 22px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(String(i + 1), lineX, cy + 36);
@@ -1787,7 +2193,7 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T) {
     roundRect(ctx, cx, cy, cw, ch, 24); ctx.fill();
     ctx.fillStyle = T.accent;
     ctx.beginPath(); ctx.arc(cx + 38, cy + 40, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = contrastText(T.accent);
     ctx.font = '800 22px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(String(i + 1), cx + 38, cy + 48);
@@ -1805,10 +2211,14 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T) {
   });
 }
 
-function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
+function drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg) {
   const isWide = W > H;
+  const cardR = cornerCfg ? cornerCfg.r : 20;
+  const titleFont = fontCfg ? fontCfg.titleFont : 'Inter, sans-serif';
+  const uppercase = fontCfg ? fontCfg.uppercase : false;
   ctx.fillStyle = T.bg;
   ctx.fillRect(0, 0, W, H);
+  drawBgTexture(ctx, W, H, T, meta.bgTexture);
   ctx.fillStyle = T.muted;
   ctx.font = '700 20px Inter, sans-serif';
   ctx.textAlign = 'left';
@@ -1819,10 +2229,11 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   ctx.textAlign = 'left';
 
   ctx.fillStyle = T.ink;
-  const ft = fitTitle(ctx, slide.title || '', W - M * 2, 2, isWide ? 48 : 58, 36);
+  const ft = fitTitle(ctx, slide.title || '', W - M * 2, 2, isWide ? 48 : 58, 36, titleFont, uppercase);
   ft.lines.forEach((l, i) => ctx.fillText(l, M, (isWide ? 112 : 124) + i * (ft.size * 1.12)));
 
-  const cols = (Array.isArray(slide.columns) && slide.columns.length >= 2 ? slide.columns : [
+  const validCols = Array.isArray(slide.columns) ? slide.columns.filter(c => c && typeof c === 'object') : [];
+  const cols = (validCols.length >= 2 ? validCols : [
     { name: 'Pilier 1', tag: 'L’expert', items: ['Structurer vos projets', 'Exécution précise', 'Qualité éditoriale'], ideal: 'Idéal pour : projets exigeants.' },
     { name: 'Pilier 2', tag: 'Le polyvalent', items: ['Créer au quotidien', 'Synthèse rapide', 'Prise en main simple'], ideal: 'Idéal pour : usages variés.' },
     { name: 'Pilier 3', tag: 'L’intégré', items: ['Relié à vos outils', 'Données centralisées', 'Travail en équipe'], ideal: 'Idéal pour : équipes connectées.' },
@@ -1837,14 +2248,14 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   cols.forEach((c, i) => {
     const x = M + i * (cw + gap);
     ctx.fillStyle = T.pastels[i % 4];
-    roundRect(ctx, x, cy, cw, ch, 20); ctx.fill();
+    roundRect(ctx, x, cy, cw, ch, cardR); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = `800 ${isWide ? 22 : 24}px Inter, sans-serif`;
     wrapText(ctx, c.name || `Option ${i + 1}`, cw - 28, 2).forEach((l, k) => ctx.fillText(l, x + 16, cy + 36 + k * 26));
 
     const pillY = cy + (isWide ? 74 : 86);
     ctx.fillStyle = T.pills[i % 4];
-    roundRect(ctx, x + 12, pillY, cw - 24, 34, 10); ctx.fill();
+    roundRect(ctx, x + 12, pillY, cw - 24, 34, Math.min(10, cardR)); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = '700 15px Inter, sans-serif';
     ctx.textAlign = 'center';
@@ -1868,7 +2279,7 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
     });
 
     ctx.fillStyle = T.pills[i % 4];
-    roundRect(ctx, x + 12, idealY, cw - 24, idealH, 12); ctx.fill();
+    roundRect(ctx, x + 12, idealY, cw - 24, idealH, Math.min(12, cardR)); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = `600 ${isWide ? 14 : 15}px Inter, sans-serif`;
     wrapText(ctx, c.ideal || '', cw - 40, 3).forEach((l, k) => ctx.fillText(l, x + 20, idealY + 26 + k * 20));
@@ -1878,7 +2289,7 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   const bh = isWide ? 148 : 210;
   const leftW = Math.round((W - M * 2) * 0.60);
   ctx.fillStyle = T.surface;
-  roundRect(ctx, M, by, leftW, bh, 20); ctx.fill();
+  roundRect(ctx, M, by, leftW, bh, cardR); ctx.fill();
   ctx.fillStyle = T.ink;
   ctx.font = '800 22px Inter, sans-serif';
   ctx.fillText('L’essentiel à retenir', M + 24, by + 42);
@@ -1887,14 +2298,14 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T) {
   wrapText(ctx, slide.caption || 'Comparez chaque option selon vos usages réels.', leftW - 48, 3).forEach((l, k) => ctx.fillText(l, M + 24, by + 78 + k * 28));
 
   ctx.fillStyle = T.darkBar;
-  roundRect(ctx, M + leftW + 18, by, W - M * 2 - leftW - 18, bh, 20); ctx.fill();
+  roundRect(ctx, M + leftW + 18, by, W - M * 2 - leftW - 18, bh, cardR); ctx.fill();
   ctx.fillStyle = T.darkText;
   ctx.font = '700 20px Inter, sans-serif';
   wrapText(ctx, '« ' + (slide.quote || 'La bonne approche est celle qui sert votre réalité.') + ' »', W - M * 2 - leftW - 60, 4).forEach((l, k) => ctx.fillText(l, M + leftW + 40, by + 48 + k * 28));
 
   if (!isWide) {
     ctx.fillStyle = T.pills[0];
-    roundRect(ctx, M, H - 104, W - M * 2, 68, 34); ctx.fill();
+    roundRect(ctx, M, H - 104, W - M * 2, 68, Math.min(34, cardR + 12)); ctx.fill();
     ctx.fillStyle = T.ink;
     ctx.font = '700 22px Inter, sans-serif';
     ctx.textAlign = 'center';
@@ -1982,8 +2393,8 @@ function drawVisualStyleDecor(ctx, W, H, M, T, styleId, index) {
 
 function drawStyledCoverImage(ctx, img, x, y, w, h, radius, styleId, T) {
   let rx = x, ry = y, rw = w, rh = h, rad = radius;
-  if (styleId === 'magazine' || styleId === 'glass' || styleId === 'luxe' || styleId === 'neon') {
-    if (rx === 0) { rx = 44; rw = w - 88; }
+  const isEdgeToEdge = (x === 0 && radius === 0);
+  if (!isEdgeToEdge && (styleId === 'magazine' || styleId === 'glass' || styleId === 'luxe' || styleId === 'neon')) {
     rad = styleId === 'glass' ? 32 : styleId === 'luxe' ? 8 : 22;
   }
   ctx.save();
@@ -2024,7 +2435,18 @@ export function getDefaultChartData(kind) {
   return 'Axe 1 : 85\nAxe 2 : 72\nAxe 3 : 90\nAxe 4 : 65';
 }
 
-function parseChartData(slide) {
+function parseChartNumber(raw) {
+  let s = String(raw || '').trim().replace(/[^\d.,-]/g, '');
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else {
+    s = s.replace(',', '.');
+  }
+  const n = parseFloat(s);
+  return Number.isNaN(n) ? NaN : n;
+}
+
+function parseChartData(slide, _isFallback = false) {
   const raw = String(slide.chartData || '').trim() || getDefaultChartData(slide.kind);
   const rows = raw.split(/\n+/).map(line => {
     const clean = line.trim();
@@ -2034,14 +2456,21 @@ function parseChartData(slide) {
     if (idx === -1) return null;
     const label = clean.slice(0, idx).trim().slice(0, 22);
     const valPart = clean.slice(idx + 1).trim();
-    const nums = valPart.split('|').map(x => parseFloat(String(x).replace(',', '.').replace(/[^\d.-]/g, ''))).filter(n => !Number.isNaN(n));
+    const nums = valPart.split('|').map(parseChartNumber).filter(n => !Number.isNaN(n));
     if (!label || !nums.length) return null;
     return { label, v1: Math.max(0, nums[0]), v2: nums.length > 1 ? Math.max(0, nums[1]) : null };
   }).filter(Boolean).slice(0, 8);
-  return rows.length >= 2 ? rows : parseChartData({ kind: slide.kind, chartData: getDefaultChartData(slide.kind) });
+  if (rows.length >= 2) return rows;
+  if (_isFallback) return [{ label: 'Axe 1', v1: 80, v2: null }, { label: 'Axe 2', v1: 60, v2: null }];
+  return parseChartData({ kind: slide.kind, chartData: getDefaultChartData(slide.kind) }, true);
 }
 
-function drawChartCard(ctx, x, y, w, h, T, r) {
+function isDefaultChartSlide(slide) {
+  const cur = String(slide?.chartData || '').trim();
+  return !cur || cur === getDefaultChartData(slide?.kind).trim();
+}
+
+function drawChartCard(ctx, x, y, w, h, T, r, isExample = false) {
   const pad = Math.round(w * 0.052);
   const cx = x + pad, cy = y + 12, cw = w - pad * 2, ch = h - 24;
   ctx.save();
@@ -2051,18 +2480,30 @@ function drawChartCard(ctx, x, y, w, h, T, r) {
   ctx.strokeStyle = T.soft;
   ctx.lineWidth = 2;
   ctx.stroke();
+  if (isExample) {
+    const bw = 82, bh = 24;
+    const bx = cx + cw - bw - 14, by = cy + 12;
+    ctx.fillStyle = T.soft;
+    roundRect(ctx, bx, by, bw, bh, 8);
+    ctx.fill();
+    ctx.fillStyle = T.muted;
+    ctx.font = '700 13px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Exemple', bx + bw / 2, by + 16);
+  }
   ctx.restore();
   return { cx, cy, cw, ch };
 }
 
 function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 6);
   const n = items.length;
-  const maxVal = Math.max(100, ...items.map(d => Math.max(d.v1, d.v2 || 0)));
+  const maxVal = Math.max(10, ...items.map(d => Math.max(d.v1, d.v2 || 0)));
   const centerX = cx + cw / 2;
-  const centerY = cy + ch * 0.52;
-  const rad = Math.min(cw * 0.30, ch * 0.34);
+  const centerY = cy + ch * 0.54;
+  const compact = cw < 760;
+  const rad = Math.min(cw * (compact ? 0.24 : 0.30), ch * (compact ? 0.29 : 0.34));
   const hasCompare = items.some(d => d.v2 !== null);
 
   // Concentric rings
@@ -2144,15 +2585,19 @@ function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
     ctx.lineWidth = 3.5;
     ctx.stroke();
 
-    const lx = centerX + Math.cos(a) * (rad + 46);
-    const ly = centerY + Math.sin(a) * (rad + 36);
-    ctx.textAlign = Math.abs(Math.cos(a)) < 0.2 ? 'center' : (Math.cos(a) > 0 ? 'left' : 'right');
+    const lx = centerX + Math.cos(a) * (rad + (compact ? 32 : 46));
+    const ly = centerY + Math.sin(a) * (rad + (compact ? 28 : 36));
+    const align = Math.abs(Math.cos(a)) < 0.2 ? 'center' : (Math.cos(a) > 0 ? 'left' : 'right');
+    ctx.textAlign = align;
+    const maxLblW = align === 'center'
+      ? Math.max(90, cw * 0.42)
+      : Math.max(68, (align === 'left' ? (cx + cw - lx - 14) : (lx - cx - 14)));
     ctx.fillStyle = T.ink;
-    ctx.font = '800 23px Inter, sans-serif';
-    ctx.fillText(item.label, lx, ly);
+    ctx.font = `800 ${compact ? 19 : 23}px Inter, sans-serif`;
+    ctx.fillText(item.label, lx, ly, maxLblW);
     ctx.fillStyle = T.accent;
-    ctx.font = '700 20px Inter, sans-serif';
-    ctx.fillText(hasCompare && item.v2 !== null ? `${item.v1} vs ${item.v2}` : `${item.v1}`, lx, ly + 25);
+    ctx.font = `700 ${compact ? 17 : 20}px Inter, sans-serif`;
+    ctx.fillText(hasCompare && item.v2 !== null ? `${item.v1} vs ${item.v2}` : `${item.v1}`, lx, ly + (compact ? 22 : 25), maxLblW);
   });
 
   if (hasCompare) {
@@ -2170,14 +2615,15 @@ function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
 }
 
 function drawBarChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 6);
   const maxVal = Math.max(1, ...items.map(d => d.v1));
   const topVal = Math.max(...items.map(d => d.v1));
   const padX = 40, padY = 44;
   const rowH = (ch - padY * 2) / items.length;
   const labelW = Math.min(240, cw * 0.30);
-  const barMaxW = cw - padX * 2 - labelW - 90;
+  const valColW = 92;
+  const barMaxW = Math.max(80, cw - padX * 2 - labelW - valColW);
 
   ctx.save();
   items.forEach((d, i) => {
@@ -2192,19 +2638,22 @@ function drawBarChart(ctx, x, y, w, h, slide, T, r) {
     ctx.fillStyle = T.soft;
     roundRect(ctx, bx, ry, barMaxW, bh, Math.min(14, r)); ctx.fill();
 
-    const fillW = Math.max(18, (d.v1 / maxVal) * barMaxW);
-    ctx.fillStyle = d.v1 === topVal ? T.accent : T.darkBar;
-    roundRect(ctx, bx, ry, fillW, bh, Math.min(14, r)); ctx.fill();
+    const fillW = d.v1 <= 0 ? 0 : Math.max(10, (d.v1 / maxVal) * barMaxW);
+    if (fillW > 0) {
+      ctx.fillStyle = d.v1 === topVal ? T.accent : T.darkBar;
+      roundRect(ctx, bx, ry, fillW, bh, Math.min(14, r)); ctx.fill();
+    }
 
-    ctx.fillStyle = d.v1 === topVal ? T.accent : T.ink;
+    ctx.fillStyle = d.v1 === topVal && d.v1 > 0 ? T.accent : T.ink;
     ctx.font = '800 25px Inter, sans-serif';
-    ctx.fillText(String(d.v1), bx + fillW + 16, ry + bh * 0.74);
+    const valX = bx + fillW + 14;
+    ctx.fillText(String(d.v1), valX, ry + bh * 0.74, Math.max(48, cx + cw - valX - 16));
   });
   ctx.restore();
 }
 
 function drawLineChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 7);
   const maxVal = Math.max(1, ...items.map(d => d.v1)) * 1.15;
   const padL = 56, padR = 56, padT = 64, padB = 72;
@@ -2270,53 +2719,58 @@ function drawLineChart(ctx, x, y, w, h, slide, T, r) {
 }
 
 function drawDonutChart(ctx, x, y, w, h, slide, T, r) {
-  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r, isDefaultChartSlide(slide));
   const items = parseChartData(slide).slice(0, 5);
   const sum = Math.max(1, items.reduce((a, b) => a + b.v1, 0));
   const palette = [T.accent, T.darkBar, T.accentLight, T.muted, '#94A3B8'];
 
-  const dcx = cx + cw * 0.32;
+  const compact = cw < 760;
+  const dcx = cx + cw * (compact ? 0.28 : 0.30);
   const dcy = cy + ch * 0.5;
-  const outerR = Math.min(cw * 0.24, ch * 0.34);
+  const outerR = Math.min(cw * (compact ? 0.18 : 0.22), ch * (compact ? 0.28 : 0.33));
   const ringW = Math.round(outerR * 0.34);
 
   ctx.save();
   let start = -Math.PI / 2;
   items.forEach((d, i) => {
     const slice = (d.v1 / sum) * Math.PI * 2;
+    if (slice <= 0) return;
     ctx.beginPath();
-    ctx.arc(dcx, dcy, outerR, start, start + slice - 0.03);
+    ctx.arc(dcx, dcy, outerR, start, start + Math.max(0.02, slice - 0.03));
     ctx.strokeStyle = palette[i % palette.length];
     ctx.lineWidth = ringW;
     ctx.stroke();
     start += slice;
   });
 
-  // Center KPI
-  const topPct = Math.round((items[0].v1 / sum) * 100);
+  // Center KPI (real max item, not items[0])
+  const topItem = items.reduce((best, cur) => (cur.v1 > best.v1 ? cur : best), items[0]);
+  const topPct = Math.round((topItem.v1 / sum) * 100);
   ctx.textAlign = 'center';
   ctx.fillStyle = T.ink;
-  ctx.font = '800 54px Inter, sans-serif';
-  ctx.fillText(`${topPct}%`, dcx, dcy + 8);
+  ctx.font = `800 ${compact ? 42 : 52}px Inter, sans-serif`;
+  ctx.fillText(`${topPct}%`, dcx, dcy + 6, outerR * 1.35);
   ctx.fillStyle = T.muted;
-  ctx.font = '700 20px Inter, sans-serif';
-  ctx.fillText(items[0].label, dcx, dcy + 38, outerR * 1.3);
+  ctx.font = `700 ${compact ? 17 : 20}px Inter, sans-serif`;
+  ctx.fillText(topItem.label, dcx, dcy + (compact ? 30 : 36), outerR * 1.3);
 
-  // Right legend
-  const lx = cx + cw * 0.60;
-  const lyStart = cy + (ch - items.length * 76) / 2 + 24;
+  // Right legend with guaranteed non-overlapping clearance from donut ring
+  const lx = Math.max(dcx + outerR + ringW * 0.5 + 28, cx + cw * 0.56);
+  const legendW = Math.max(80, cx + cw - lx - 18);
+  const stepY = Math.min(76, Math.max(54, (ch - 64) / Math.max(1, items.length)));
+  const lyStart = cy + (ch - items.length * stepY) / 2 + 24;
   ctx.textAlign = 'left';
   items.forEach((d, i) => {
-    const ly = lyStart + i * 76;
+    const ly = lyStart + i * stepY;
     const pct = Math.round((d.v1 / sum) * 100);
     ctx.fillStyle = palette[i % palette.length];
-    roundRect(ctx, lx, ly - 16, 20, 20, 6); ctx.fill();
+    roundRect(ctx, lx, ly - 15, 18, 18, 5); ctx.fill();
     ctx.fillStyle = T.ink;
-    ctx.font = '800 24px Inter, sans-serif';
-    ctx.fillText(d.label, lx + 32, ly + 2, cw * 0.32);
+    ctx.font = `800 ${compact ? 20 : 23}px Inter, sans-serif`;
+    ctx.fillText(d.label, lx + 28, ly + 2, legendW - 28);
     ctx.fillStyle = T.muted;
-    ctx.font = '700 21px Inter, sans-serif';
-    ctx.fillText(`${pct} % (${d.v1})`, lx + 32, ly + 30);
+    ctx.font = `700 ${compact ? 17 : 20}px Inter, sans-serif`;
+    ctx.fillText(`${pct} % (${d.v1})`, lx + 28, ly + (compact ? 24 : 28), legendW - 28);
   });
   ctx.restore();
 }
@@ -2371,7 +2825,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   const ctx = canvas.getContext('2d');
 
   if (slide.kind === 'infographic') {
-    drawInfographicPage(ctx, slide, meta, W, H, M, T);
+    drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg);
     return;
   }
 
@@ -2388,7 +2842,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     if (styleId === 'neon' || styleId === 'bauhaus') {
       ctx.fillStyle = T.accent;
       roundRect(ctx, W - M - 92, 34, 92, 38, 19); ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
+      ctx.fillStyle = contrastText(T.accent);
       ctx.textAlign = 'center';
       ctx.font = '800 21px Inter, sans-serif';
       ctx.fillText(`${index + 1} / ${total}`, W - M - 46, 60);
@@ -2610,23 +3064,25 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 }
 
 
-================================================================================
-FILE: app/coach.js (43 lines, 2029 chars)
-================================================================================
-
+==================== app/coach.js ====================
 /* Presentation Voice Coach (100% free local analysis).
  * Measures elapsed time per slide, speaking pace (words/min), and French filler words.
  */
 
-const FILLERS = /(?<![\p{L}\p{N}_])(euh+|du coup|en fait|voil[àa]|genre|ben|bah|donc euh|truc|machin)(?![\p{L}\p{N}_])/giu;
+const FILLERS = /(?:^|[^\p{L}\p{N}_])(euh+|du coup|en fait|voil[àa]|genre|ben|bah|donc euh|truc|machin)(?![\p{L}\p{N}_])/giu;
 
 export function analyzePitch(transcript, elapsedSec) {
   const clean = String(transcript || '').trim();
-  const words = clean ? clean.split(/\s+/).filter(Boolean) : [];
+  const words = clean ? clean.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)) : [];
   const count = words.length;
   const minutes = Math.max(elapsedSec / 60, 1 / 60);
   const wpm = count > 0 ? Math.round(count / minutes) : 0;
-  const matches = clean.match(FILLERS) || [];
+  const matches = [];
+  let m;
+  FILLERS.lastIndex = 0;
+  while ((m = FILLERS.exec(clean)) !== null) {
+    if (m[1]) matches.push(m[1]);
+  }
   const fillers = matches.length;
 
   const tips = [];
@@ -2658,10 +3114,7 @@ export function analyzePitch(transcript, elapsedSec) {
 }
 
 
-================================================================================
-FILE: app/exports.js (92 lines, 3366 chars)
-================================================================================
-
+==================== app/exports.js ====================
 /* Local zero-CDN exports: PDF (jsPDF), PPTX (PptxGenJS), PNG HD, and JSON. */
 
 import { renderSlideToCanvas } from './renderer.js';
@@ -2683,6 +3136,30 @@ function slugify(s) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'studio';
 }
 
+function safeCanvasDataUrl(cv, type = 'image/jpeg', quality = 0.92) {
+  try {
+    return cv.toDataURL(type, quality);
+  } catch (e) {
+    if (e && (e.name === 'SecurityError' || /tainted|cross-origin/i.test(String(e.message)))) {
+      throw new Error('Export bloqué par sécurité navigateur (image externe non autorisée). Remplacez l’image par une photo importée ou une image IA.');
+    }
+    throw e;
+  }
+}
+
+function triggerDownload(href, filename, isBlobUrl = false) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  if (isBlobUrl) {
+    setTimeout(() => { try { URL.revokeObjectURL(href); } catch {} }, 5000);
+  }
+}
+
 export async function exportPdf(slides, meta) {
   await loadScript('vendor/jspdf.umd.min.js', () => !!window.jspdf?.jsPDF);
   const { jsPDF } = window.jspdf;
@@ -2695,7 +3172,7 @@ export async function exportPdf(slides, meta) {
     for (let i = 0; i < slides.length; i++) {
       if (i > 0) pdf.addPage(size, orient);
       await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
+      pdf.addImage(safeCanvasDataUrl(cv, 'image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
     }
     pdf.save(`${slugify(meta.theme || slides[0]?.title)}-${isWide ? 'presentation' : 'linkedin'}.pdf`);
   } finally {
@@ -2717,7 +3194,7 @@ export async function exportPptx(slides, meta) {
     for (let i = 0; i < slides.length; i++) {
       await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
       const slide = ppt.addSlide();
-      slide.addImage({ data: cv.toDataURL('image/jpeg', 0.92), x: 0, y: 0, w: sw, h: sh });
+      slide.addImage({ data: safeCanvasDataUrl(cv, 'image/jpeg', 0.92), x: 0, y: 0, w: sw, h: sh });
     }
     await ppt.writeFile({ fileName: `${slugify(meta.theme || slides[0]?.title)}.pptx` });
   } finally {
@@ -2725,51 +3202,50 @@ export async function exportPptx(slides, meta) {
   }
 }
 
-export function exportPng(canvas, index) {
+export function exportPng(canvas, index, theme = '') {
+  const prefix = theme ? `${slugify(theme)}-` : '';
+  const filename = `${prefix}slide-${index + 1}.png`;
   if (canvas.toBlob) {
-    canvas.toBlob(blob => {
-      if (!blob) return;
-      const u = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = u;
-      a.download = `slide-${index + 1}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(u), 1500);
-    }, 'image/png');
+    try {
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        const u = URL.createObjectURL(blob);
+        triggerDownload(u, filename, true);
+      }, 'image/png');
+    } catch (e) {
+      if (e && (e.name === 'SecurityError' || /tainted|cross-origin/i.test(String(e.message)))) {
+        throw new Error('Export PNG bloqué par sécurité navigateur (image externe non autorisée). Remplacez l’image par une photo importée ou une image IA.');
+      }
+      throw e;
+    }
   } else {
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `slide-${index + 1}.png`;
-    a.click();
+    const dataUrl = safeCanvasDataUrl(canvas, 'image/png');
+    triggerDownload(dataUrl, filename, false);
   }
 }
 
 export function exportJson(payload) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const u = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = u;
-  a.download = `${slugify(payload.theme || 'projet')}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(u), 1000);
+  triggerDownload(u, `${slugify(payload.theme || 'projet')}.json`, true);
 }
 
 
-================================================================================
-FILE: app/main.js (993 lines, 43744 chars)
-================================================================================
-
+==================== app/main.js ====================
 /* Studio Exécutif PWA — Main controller (Mobile + PC, 3 free Voice Modes, Gemini DA + Local Fallback). */
 
 import { isVoiceSupported, createDictation, speak, stopSpeaking, detectVoiceCommand } from './voice.js';
 import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, searchFreePhotosMulti, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
-import { renderSlideToCanvas, THEMES, VISUAL_STYLES, SLIDE_KINDS, getDefaultChartData } from './renderer.js';
+import { renderSlideToCanvas, clearImgCache, THEMES, VISUAL_STYLES, FONT_STYLES, BG_TEXTURES, CORNER_STYLES, SLIDE_KINDS, getDefaultChartData } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
+import { saveProjectState, loadProjectState, compressImageDataUrl } from './storage.js';
 
-const STATE_KEY = 'studio.pwa.v5.state';
 const CHART_KINDS = ['radar', 'bar', 'line', 'donut'];
+const LIST_KINDS = ['pillars', 'timeline'];
+const QUOTE_KINDS = ['quote', 'infographic'];
 const NON_IMAGE_KINDS = ['cycle', 'pillars', 'timeline', 'split', 'quote', 'infographic', ...CHART_KINDS];
+const VALID_KINDS = new Set(SLIDE_KINDS.map(k => k.id));
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
@@ -2787,7 +3263,7 @@ const state = {
   corners: 'balanced',
   titleAlign: 'left',
   imagePreset: 'photo',
-  author: 'Xavier Flauder',
+  author: '',
   tagline: 'IA et transformation',
   theme: '',
   voiceReadout: true,
@@ -2795,8 +3271,35 @@ const state = {
   slides: [],
   active: 0,
   generating: false,
+  exporting: false,
   stopRequested: false
 };
+
+function clampActive() {
+  if (!state.slides.length) { state.active = 0; return; }
+  if (state.active >= state.slides.length) state.active = state.slides.length - 1;
+  if (state.active < 0) state.active = 0;
+}
+
+function hasAnySlideImage() {
+  return state.slides.some(s => typeof s?.image === 'string' && s.image.length > 0);
+}
+
+function confirmOverwriteIfImages(actionLabel = 'remplacer le projet actuel') {
+  if (!hasAnySlideImage()) return true;
+  return window.confirm(`Certaines slides contiennent déjà des images. Voulez-vous vraiment ${actionLabel} ?`);
+}
+
+function hidePhotoPicker() {
+  $('ov-grid')?.classList.add('hidden');
+  $('ov-msg')?.classList.add('hidden');
+}
+
+function updateKindBadge(kind) {
+  const badge = $('active-kind-badge');
+  if (!badge) return;
+  badge.textContent = SLIDE_KINDS.find(k => k.id === kind)?.label || kind;
+}
 
 const meta = () => ({
   format: state.format,
@@ -2866,7 +3369,7 @@ function renderMissingBox(s) {
   if (!box || !actions || !s) return;
   const missing = [];
   if (!s.image && !NON_IMAGE_KINDS.includes(s.kind)) {
-    missing.push({ act: 'add-photo', label: '+ Choisir une photo (8 choix)' });
+    missing.push({ act: 'add-photo', label: '+ Choisir une photo' });
     missing.push({ act: 'to-radar', label: '+ Mettre un Radar' });
     missing.push({ act: 'to-bar', label: '+ Mettre un Graphique' });
   }
@@ -2913,7 +3416,7 @@ function syncShapePills(kind) {
 
 function syncControlsFromState() {
   $('idea-input').value = state.idea || '';
-  $('author-input').value = state.author || 'Xavier Flauder';
+  $('author-input').value = state.author || '';
   $('pages-select').value = String(state.pageCount || 'auto');
   const syncGroup = (id, val) => {
     $(id).querySelectorAll('.pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
@@ -2929,16 +3432,23 @@ function syncControlsFromState() {
 }
 
 let saveTimer = null;
+function setSaveIndicator(text, isWarn = false) {
+  const el = $('save-indicator');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('warn', isWarn);
+}
+
 function saveLocal(immediate = false) {
-  const write = () => {
-    try {
-      const snap = { ...state, generating: false, stopRequested: false };
-      localStorage.setItem(STATE_KEY, JSON.stringify(snap));
-    } catch {
-      try {
-        const light = { ...state, generating: false, stopRequested: false, slides: state.slides.map(s => ({ ...s, image: '' })) };
-        localStorage.setItem(STATE_KEY, JSON.stringify(light));
-      } catch {}
+  const write = async () => {
+    const snap = { ...state, generating: false, exporting: false, stopRequested: false };
+    const res = await saveProjectState(snap);
+    if (!res.ok) {
+      setSaveIndicator('⚠ Sauvegarde locale indisponible', true);
+    } else if (res.stripped) {
+      setSaveIndicator('⚠ Projet sauvé sans les images (stockage saturé)', true);
+    } else {
+      setSaveIndicator('✓ Sauvegardé localement', false);
     }
   };
   clearTimeout(saveTimer);
@@ -2989,6 +3499,15 @@ const refineDictation = createDictation({
   onError: msg => setStatus('stage1-status', msg, 'err')
 });
 
+function resetCoachForSlide() {
+  coachDictation?.resetSegment();
+  coachTranscript = '';
+  coachStart = coachDictation.isActive() ? Date.now() : 0;
+  $('coach-transcript').textContent = coachDictation.isActive()
+    ? 'Je vous écoute… présentez cette slide à voix haute.'
+    : 'Appuyez sur « Démarrer la répétition vocale » et présentez cette page.';
+}
+
 const coachDictation = createDictation({
   continuous: true,
   onState: listening => {
@@ -3006,9 +3525,9 @@ const coachDictation = createDictation({
     if (isFinal && Date.now() - lastCmdAt > 1500) {
       const cmd = detectVoiceCommand(spoken.split(/\s+/).slice(-3).join(' '));
       if (cmd === 'next' && state.active < state.slides.length - 1) {
-        lastCmdAt = Date.now(); state.active++; renderCoachView();
+        lastCmdAt = Date.now(); state.active++; resetCoachForSlide(); renderCoachView();
       } else if (cmd === 'prev' && state.active > 0) {
-        lastCmdAt = Date.now(); state.active--; renderCoachView();
+        lastCmdAt = Date.now(); state.active--; resetCoachForSlide(); renderCoachView();
       }
     }
     updateCoachMetrics();
@@ -3022,14 +3541,17 @@ function updateCoachMetrics() {
   $('kpi-time').textContent = `${res.elapsedSec} s`;
   $('kpi-wpm').textContent = res.wpm ? `${res.wpm}` : '—';
   $('kpi-fillers').textContent = String(res.fillers);
+  if ($('kpi-score')) $('kpi-score').textContent = res.words ? `${res.score}/100` : '—';
   $('kpi-box-wpm').className = 'kpi-box' + (res.wpm >= 115 && res.wpm <= 160 ? ' good' : res.wpm ? ' warn' : '');
   $('kpi-box-fillers').className = 'kpi-box' + (res.words && res.fillers === 0 ? ' good' : res.fillers > 2 ? ' warn' : '');
+  if ($('kpi-box-score')) $('kpi-box-score').className = 'kpi-box' + (res.words ? (res.score >= 80 ? ' good' : res.score < 65 ? ' warn' : '') : '');
   $('coach-tips').innerHTML = res.tips.map(t => `<li><b>•</b> ${escapeHtml(t)}</li>`).join('');
   return res;
 }
 
 async function renderCoachView() {
   if (!state.slides.length) return;
+  clampActive();
   const s = state.slides[state.active];
   $('coach-frame').classList.toggle('wide', state.format === '16:9');
   $('coach-counter').textContent = `Slide ${state.active + 1} / ${state.slides.length}`;
@@ -3088,6 +3610,8 @@ function renderStoryboard() {
 
 /* ---------- Studio View (fast single-thumb updates + race-safe rebuild) ---------- */
 let thumbsToken = 0;
+let studioRenderToken = 0;
+let genAbort = null;
 
 function syncThumbSelection() {
   $('thumbs').querySelectorAll('.thumb').forEach((b, i) => b.classList.toggle('active', i === state.active));
@@ -3120,7 +3644,7 @@ async function renderThumbs() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'thumb' + (isWide ? ' wide' : '') + (i === state.active ? ' active' : '');
-      btn.onclick = () => { state.active = i; renderStudio(false); };
+      btn.onclick = () => { state.active = i; hidePhotoPicker(); renderStudio(false); };
       const img = document.createElement('img');
       img.src = tmp.toDataURL('image/jpeg', 0.42);
       const sp = document.createElement('span');
@@ -3133,28 +3657,45 @@ async function renderThumbs() {
   }
 }
 
+function syncSlideEditors(s) {
+  const kind = s.kind || 'photo';
+  const isChart = CHART_KINDS.includes(kind);
+  const isList = LIST_KINDS.includes(kind);
+  const isQuote = QUOTE_KINDS.includes(kind);
+  $('chart-data-wrap')?.classList.toggle('hidden', !isChart);
+  if (isChart && $('edit-chart')) {
+    if (!s.chartData) s.chartData = getDefaultChartData(kind);
+    $('edit-chart').value = s.chartData;
+  }
+  $('list-data-wrap')?.classList.toggle('hidden', !isList);
+  if (isList && $('edit-list')) {
+    $('edit-list').value = Array.isArray(s.pillars) ? s.pillars.join('\n') : '';
+  }
+  $('quote-data-wrap')?.classList.toggle('hidden', !isQuote);
+  if (isQuote && $('edit-quote')) {
+    $('edit-quote').value = s.quote || '';
+  }
+}
+
 async function renderStudio(rebuildThumbs = false) {
   if (!state.slides.length) return;
-  if (state.active >= state.slides.length) state.active = state.slides.length - 1;
-  if (state.active < 0) state.active = 0;
-  const s = state.slides[state.active];
+  clampActive();
+  const tok = ++studioRenderToken;
+  const activeIdx = state.active;
+  const s = state.slides[activeIdx];
   $('studio-frame').classList.toggle('wide', state.format === '16:9');
-  $('slide-counter').textContent = `${state.active + 1} / ${state.slides.length}`;
-  $('btn-prev').disabled = state.active <= 0;
-  $('btn-next').disabled = state.active >= state.slides.length - 1;
+  $('slide-counter').textContent = `${activeIdx + 1} / ${state.slides.length}`;
+  $('btn-prev').disabled = activeIdx <= 0;
+  $('btn-next').disabled = activeIdx >= state.slides.length - 1;
 
   const kind = s.kind || 'photo';
-  $('edit-kind').value = kind;
+  updateKindBadge(kind);
   syncShapePills(kind);
   syncThemePills();
   syncVStylePills();
   syncDesignPills();
   syncPresetPills();
-  const isChart = CHART_KINDS.includes(kind);
-  $('chart-data-wrap')?.classList.toggle('hidden', !isChart);
-  if (isChart && $('edit-chart')) {
-    $('edit-chart').value = s.chartData || getDefaultChartData(kind);
-  }
+  syncSlideEditors(s);
   $('edit-title').value = s.title || '';
   $('edit-caption').value = s.caption || '';
   $('edit-left').value = s.leftCol || '';
@@ -3162,7 +3703,8 @@ async function renderStudio(rebuildThumbs = false) {
   $('edit-prompt').value = s.imagePrompt || '';
   renderMissingBox(s);
 
-  await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+  await renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, meta());
+  if (tok !== studioRenderToken) return;
   if (rebuildThumbs || $('thumbs').children.length !== state.slides.length) renderThumbs();
   else syncThumbSelection();
 }
@@ -3176,12 +3718,13 @@ async function generateAllMissingImages() {
 
   state.generating = true;
   state.stopRequested = false;
+  genAbort = new AbortController();
   $('gen-progress-card').classList.remove('hidden');
   setStatus('stage3-status', '');
 
   let done = 0;
   for (const { s, i } of targets) {
-    if (state.stopRequested) break;
+    if (state.stopRequested || genAbort.signal.aborted) break;
     const prompt = (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
     s.imagePrompt = prompt;
     $('gen-progress-text').textContent = `Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
@@ -3190,14 +3733,18 @@ async function generateAllMissingImages() {
     state.active = i;
     await renderStudio(false);
     try {
+      let imgData = null;
       if (useGemini) {
-        s.image = await generateImageWithGemini(prompt);
+        imgData = await generateImageWithGemini(prompt, genAbort.signal);
       } else {
         const q = (s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ');
-        const photos = await searchFreePhotosMulti(q, i);
+        const photos = await searchFreePhotosMulti(q, i, genAbort.signal);
         if (!photos.length) throw new Error('Aucune photo libre trouvée pour cette slide.');
-        s.image = await urlToSafeDataUrl(photos[i % photos.length].url);
+        const pick = photos[i % photos.length];
+        imgData = await urlToSafeDataUrl(pick.url, pick.thumb, genAbort.signal);
+        if (!imgData) throw new Error('Impossible de télécharger cette photo libre (CORS/réseau).');
       }
+      s.image = await compressImageDataUrl(imgData);
       s.loading = false;
       done++;
       await renderStudio(false);
@@ -3206,12 +3753,17 @@ async function generateAllMissingImages() {
     } catch (e) {
       s.loading = false;
       await renderStudio(false);
+      if (e.name === 'AbortError' || state.stopRequested) {
+        setStatus('stage3-status', 'Génération arrêtée.', '');
+        break;
+      }
       setStatus('stage3-status', `Page ${i + 1} : ${e.message}`, 'err');
-      if (String(e.message).includes('429')) break;
+      if (/(401|403|429|billing|quota)/i.test(String(e.message))) break;
     }
   }
   $('gen-progress-fill').style.width = '100%';
   state.generating = false;
+  genAbort = null;
   setTimeout(() => $('gen-progress-card').classList.add('hidden'), 800);
   if (done === targets.length) {
     setStatus('stage3-status', `${done} visuels générés (${providerLabel}) ! Votre support est prêt à exporter.`, 'ok');
@@ -3221,11 +3773,13 @@ async function generateAllMissingImages() {
 
 /* ---------- Demo ---------- */
 function loadDemo() {
+  if (!confirmOverwriteIfImages('charger l’exemple « Agent IA »')) return;
+  clearImgCache();
   state.theme = 'Comment fonctionne un agent IA';
-  state.author = $('author-input').value.trim() || 'Xavier Flauder';
+  state.author = $('author-input').value.trim();
   state.diagnostic = {
-    summary: 'Exemple signature chargé : 6 pages avec contraste immédiat, 4 piliers pastel, cycle bleu électrique, chiffres clés et clôture bleu nuit.',
-    spokenReply: 'Voici l’exemple Agent IA. Changez de style, testez les 11 formes visuelles ou générez des images gratuites sans clé.',
+    summary: 'Exemple signature chargé : 7 pages avec contraste immédiat, 4 piliers pastel, cycle bleu électrique, radar 5 axes, chiffres clés et clôture bleu nuit.',
+    spokenReply: 'Voici l’exemple Agent IA en 7 pages. Changez de style, testez les 15 formes visuelles ou générez des images gratuites sans clé.',
     tips: [
       'Contraste immédiat dès la page 1 : opposez le chatbot passif à l’agent qui exécute.',
       'Chiffres clés en bleu électrique (45 min vs 15 min) pour prouver le gain concret.',
@@ -3242,9 +3796,10 @@ function loadDemo() {
     { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Post-it jaune entouré de 4 tâches automatisables sur mur crème.', imagePrompt: 'Ultra photorealistic warm cream wall with sunlit plant shadows, minimalist arrangement of one large yellow sticky note surrounded by four small pastel blue and cream blank sticky notes, clean studio photo, no text' }
   ];
   state.active = 0;
+  saveLocal(true);
   renderDaBox();
   goStep(3);
-  setStatus('stage3-status', 'Exemple chargé ! Changez de style, de forme visuelle (11 choix) ou cliquez « ⚡ Image IA gratuite » (sans clé).', 'ok');
+  setStatus('stage3-status', 'Exemple chargé (7 pages) ! Changez de style, de forme visuelle (15 choix) ou cliquez « 🖼 Photos auto » (sans clé).', 'ok');
 }
 
 /* ---------- Init & Event Bindings ---------- */
@@ -3259,10 +3814,20 @@ function bindPills(id, cb) {
 updateKeyBadge();
 updateVoiceToggle();
 
+if (!isVoiceSupported()) {
+  $('mic-brief-sub').textContent = 'Dictée non supportée par ce navigateur — saisissez au clavier.';
+  $('btn-mic-brief').disabled = true;
+  $('btn-mic-refine').disabled = true;
+  $('btn-coach-rec').disabled = true;
+  $('btn-coach-rec').textContent = '🎙 Micro non supporté sur ce navigateur';
+}
+
 bindPills('pills-audience', v => { state.audience = v; saveLocal(); });
 bindPills('pills-format', v => { state.format = v; saveLocal(); });
 bindPills('pills-style', v => { state.imageStyle = v; saveLocal(); });
 $('pages-select').addEventListener('change', e => { state.pageCount = e.target.value === 'auto' ? 'auto' : (Number(e.target.value) || 'auto'); saveLocal(); });
+$('idea-input').addEventListener('input', e => { state.idea = e.target.value; saveLocal(); });
+$('author-input').addEventListener('input', e => { state.author = e.target.value.trim(); saveLocal(); });
 
 document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
 $('btn-voice-out').addEventListener('click', () => { state.voiceReadout = !state.voiceReadout; if (!state.voiceReadout) stopSpeaking(); updateVoiceToggle(); saveLocal(); });
@@ -3271,6 +3836,12 @@ $('btn-key').addEventListener('click', () => {
   $('gemini-key-input').value = getGeminiKey();
   $('key-dialog').returnValue = '';
   $('key-dialog').showModal();
+});
+$('gemini-key-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    $('key-dialog').close('save');
+  }
 });
 $('btn-clear-key').addEventListener('click', () => {
   $('gemini-key-input').value = '';
@@ -3301,12 +3872,14 @@ $('btn-analyze').addEventListener('click', async () => {
   stopAllVoice();
   const idea = $('idea-input').value.trim();
   if (!idea) { setStatus('stage1-status', 'Dictez ou écrivez d’abord votre sujet.', 'err'); $('idea-input').focus(); return; }
+  if (!confirmOverwriteIfImages('générer un nouveau plan')) return;
   state.idea = idea;
-  state.author = $('author-input').value.trim() || 'Xavier Flauder';
+  state.author = $('author-input').value.trim();
   $('btn-analyze').disabled = true;
   setStatus('stage1-status', getGeminiKey() ? 'Votre Directeur Artistique analyse votre idée…' : 'Structuration locale en cours…');
   try {
     const res = await analyzeWithDA({ idea, audience: state.audience, format: state.format, pageCount: state.pageCount, imageStyle: state.imageStyle });
+    clearImgCache();
     state.theme = res.theme || idea.slice(0, 48);
     state.diagnostic = { summary: res.summary, tips: res.tips, spokenReply: res.spokenReply };
     state.slides = res.slides.map(s => ({ ...s, image: '' }));
@@ -3331,13 +3904,16 @@ $('btn-refine').addEventListener('click', async () => {
     setStatus('stage1-status', 'Ajoutez votre clé gratuite Gemini (en haut à droite) pour affiner le plan en conversation avec le DA.', 'err');
     return;
   }
+  if (!confirmOverwriteIfImages('affiner et régénérer le plan')) return;
   $('btn-refine').disabled = true;
   setStatus('stage1-status', 'Votre DA ajuste le plan…');
   try {
     const res = await analyzeWithDA({ idea: state.idea, audience: state.audience, format: state.format, pageCount: state.pageCount, imageStyle: state.imageStyle, refineNote: note, currentSlides: state.slides });
+    clearImgCache();
     state.theme = res.theme || state.theme;
     state.diagnostic = { summary: res.summary, tips: res.tips, spokenReply: res.spokenReply };
     state.slides = res.slides.map(s => ({ ...s, image: '' }));
+    state.active = 0;
     $('da-refine-input').value = '';
     saveLocal(true);
     setStatus('stage1-status', 'Plan mis à jour !', 'ok');
@@ -3380,9 +3956,9 @@ $('btn-add-slide').addEventListener('click', () => {
 });
 
 // Studio controls
-$('btn-prev').addEventListener('click', () => { state.active--; renderStudio(false); });
-$('btn-next').addEventListener('click', () => { state.active++; renderStudio(false); });
-$('btn-stop-gen').addEventListener('click', () => { state.stopRequested = true; });
+$('btn-prev').addEventListener('click', () => { state.active--; clampActive(); hidePhotoPicker(); renderStudio(false); });
+$('btn-next').addEventListener('click', () => { state.active++; clampActive(); hidePhotoPicker(); renderStudio(false); });
+$('btn-stop-gen').addEventListener('click', () => { state.stopRequested = true; genAbort?.abort(); });
 $('btn-regen-all').addEventListener('click', generateAllMissingImages);
 
 // Live theme switcher (all slides)
@@ -3432,24 +4008,15 @@ $('preset-pills').addEventListener('click', e => {
   saveLocal();
 });
 
-function toggleChartEditorForSlide(s) {
-  const isChart = CHART_KINDS.includes(s.kind);
-  $('chart-data-wrap')?.classList.toggle('hidden', !isChart);
-  if (isChart && $('edit-chart')) {
-    if (!s.chartData) s.chartData = getDefaultChartData(s.kind);
-    $('edit-chart').value = s.chartData;
-  }
-}
-
 // 1-click visual shape / layout switcher
 $('shape-pills').addEventListener('click', async e => {
   const b = e.target.closest('.shape-pill');
   const s = state.slides[state.active];
-  if (!b || !s) return;
+  if (!b || !s || !VALID_KINDS.has(b.dataset.kind)) return;
   s.kind = b.dataset.kind;
-  $('edit-kind').value = s.kind;
+  updateKindBadge(s.kind);
   syncShapePills(s.kind);
-  toggleChartEditorForSlide(s);
+  syncSlideEditors(s);
   renderMissingBox(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
   updateSingleThumb(state.active);
@@ -3482,7 +4049,12 @@ $('missing-actions')?.addEventListener('click', async e => {
   if (!b || !s) return;
   const act = b.dataset.missing;
   if (act === 'add-photo') {
-    if (NON_IMAGE_KINDS.includes(s.kind)) { s.kind = 'photo-round'; $('edit-kind').value = s.kind; syncShapePills(s.kind); toggleChartEditorForSlide(s); }
+    if (NON_IMAGE_KINDS.includes(s.kind)) {
+      s.kind = 'photo-round';
+      updateKindBadge(s.kind);
+      syncShapePills(s.kind);
+      syncSlideEditors(s);
+    }
     $('ov-query').value = (s.title || state.theme || 'modern workspace').replace(/\n/g, ' ').slice(0, 60);
     runOpenverseSearch(true);
     $('ov-query').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -3491,9 +4063,9 @@ $('missing-actions')?.addEventListener('click', async e => {
   if (act === 'to-radar' || act === 'to-bar') {
     s.kind = act === 'to-radar' ? 'radar' : 'bar';
     if (!s.chartData) s.chartData = getDefaultChartData(s.kind);
-    $('edit-kind').value = s.kind;
+    updateKindBadge(s.kind);
     syncShapePills(s.kind);
-    toggleChartEditorForSlide(s);
+    syncSlideEditors(s);
   } else if (act === 'add-caption') {
     s.caption = 'Point clé à retenir pour passer à l’action dès aujourd’hui.';
     $('edit-caption').value = s.caption;
@@ -3503,7 +4075,11 @@ $('missing-actions')?.addEventListener('click', async e => {
     s.rightCol = '15 min | Après';
     $('edit-left').value = s.leftCol;
     $('edit-right').value = s.rightCol;
-    if (s.kind === 'photo') { s.kind = 'metrics'; $('edit-kind').value = 'metrics'; syncShapePills('metrics'); }
+    if (s.kind === 'photo') {
+      s.kind = 'metrics';
+      updateKindBadge('metrics');
+      syncShapePills('metrics');
+    }
   }
   renderMissingBox(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
@@ -3512,49 +4088,58 @@ $('missing-actions')?.addEventListener('click', async e => {
 });
 
 let editRaf = 0;
-['edit-kind', 'edit-title', 'edit-caption', 'edit-left', 'edit-right', 'edit-prompt', 'edit-chart'].forEach(id => {
+['edit-title', 'edit-caption', 'edit-left', 'edit-right', 'edit-prompt', 'edit-chart', 'edit-list', 'edit-quote'].forEach(id => {
   $(id)?.addEventListener('input', () => {
     const s = state.slides[state.active]; if (!s) return;
-    const prevKind = s.kind;
-    s.kind = $('edit-kind').value;
-    syncShapePills(s.kind);
-    if (prevKind !== s.kind) toggleChartEditorForSlide(s);
     s.title = $('edit-title').value;
     s.caption = $('edit-caption').value;
     s.leftCol = $('edit-left').value;
     s.rightCol = $('edit-right').value;
     s.imagePrompt = $('edit-prompt').value;
     if (CHART_KINDS.includes(s.kind) && $('edit-chart')) s.chartData = $('edit-chart').value;
+    if (LIST_KINDS.includes(s.kind) && $('edit-list')) {
+      s.pillars = $('edit-list').value.split('\n').map(x => x.trim()).filter(Boolean);
+    }
+    if (QUOTE_KINDS.includes(s.kind) && $('edit-quote')) {
+      s.quote = $('edit-quote').value;
+    }
     renderMissingBox(s);
     cancelAnimationFrame(editRaf);
+    const targetIdx = state.active;
+    const targetSlide = s;
     editRaf = requestAnimationFrame(async () => {
-      await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
-      updateSingleThumb(state.active);
+      if (state.active === targetIdx && state.slides[targetIdx] === targetSlide) {
+        await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
+      }
+      updateSingleThumb(targetIdx);
     });
     saveLocal();
   });
 });
 
 async function runFreeAiImage() {
-  const s = state.slides[state.active]; if (!s) return;
-  const prompt = $('edit-prompt').value.trim() || s.title || state.theme || 'modern office workspace';
-  s.imagePrompt = prompt;
+  const targetIdx = state.active;
+  const targetSlide = state.slides[targetIdx];
+  if (!targetSlide) return;
+  const prompt = $('edit-prompt').value.trim() || targetSlide.title || state.theme || 'modern office workspace';
+  targetSlide.imagePrompt = prompt;
   $('btn-free-ai').disabled = true;
   $('btn-free-4').disabled = true;
-  s.loading = true;
-  await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+  targetSlide.loading = true;
+  await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
   setStatus('stage3-status', 'Génération de votre visuel IA gratuit (sans clé)…');
   try {
     const seed = Math.floor(Math.random() * 999999);
-    s.image = await generateFreeImagePollinations(prompt, seed, state.imagePreset, 0);
-    s.loading = false;
-    await renderStudio(false);
-    await updateSingleThumb(state.active);
+    const imgData = await generateFreeImagePollinations(prompt, seed, state.imagePreset, 0);
+    targetSlide.image = await compressImageDataUrl(imgData);
+    targetSlide.loading = false;
+    if (state.active === targetIdx) await renderStudio(false);
+    await updateSingleThumb(targetIdx);
     saveLocal(true);
     setStatus('stage3-status', 'Visuel IA gratuit généré !', 'ok');
   } catch (e) {
-    s.loading = false;
-    await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+    targetSlide.loading = false;
+    if (state.active === targetIdx) await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
     setStatus('stage3-status', e.message, 'err');
   } finally {
     $('btn-free-ai').disabled = false;
@@ -3566,24 +4151,27 @@ $('btn-free-ai').addEventListener('click', runFreeAiImage);
 $('btn-free-4').addEventListener('click', () => runOpenverseSearch(true));
 
 $('btn-regen-one').addEventListener('click', async () => {
-  const s = state.slides[state.active]; if (!s) return;
+  const targetIdx = state.active;
+  const targetSlide = state.slides[targetIdx];
+  if (!targetSlide) return;
   if (!getGeminiKey()) { $('key-dialog').returnValue = ''; $('key-dialog').showModal(); return; }
-  const prompt = $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${s.title}`;
-  s.imagePrompt = prompt;
+  const prompt = $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${targetSlide.title}`;
+  targetSlide.imagePrompt = prompt;
   $('btn-regen-one').disabled = true;
-  s.loading = true;
-  await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+  targetSlide.loading = true;
+  await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
   setStatus('stage3-status', 'Génération de l’image avec Gemini…');
   try {
-    s.image = await generateImageWithGemini(prompt);
-    s.loading = false;
-    await renderStudio(false);
-    await updateSingleThumb(state.active);
+    const imgData = await generateImageWithGemini(prompt);
+    targetSlide.image = await compressImageDataUrl(imgData);
+    targetSlide.loading = false;
+    if (state.active === targetIdx) await renderStudio(false);
+    await updateSingleThumb(targetIdx);
     saveLocal(true);
     setStatus('stage3-status', 'Image Gemini générée !', 'ok');
   } catch (e) {
-    s.loading = false;
-    await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+    targetSlide.loading = false;
+    if (state.active === targetIdx) await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
     setStatus('stage3-status', e.message, 'err');
   } finally {
     $('btn-regen-one').disabled = false;
@@ -3609,7 +4197,7 @@ async function runOpenverseSearch(fromSlide = false) {
     }
     $('ov-msg').textContent = `${items.length} choix gratuits pour cette slide — cliquez sur celui que vous préférez :`;
     $('ov-grid').innerHTML = items.map(it => `
-      <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
+      <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" data-thumb="${escapeHtml(it.thumb)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
         <img src="${escapeHtml(it.thumb)}" alt="" loading="lazy">
         <span>${escapeHtml(it.license)}</span>
       </button>
@@ -3627,12 +4215,18 @@ $('btn-ov-search').addEventListener('click', () => runOpenverseSearch(false));
 $('ov-query').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runOpenverseSearch(); } });
 $('ov-grid').addEventListener('click', async e => {
   const btn = e.target.closest('.ov-item');
-  const s = state.slides[state.active];
-  if (!btn || !s) return;
-  setStatus('stage3-status', 'Application de la photo libre…');
-  s.image = await urlToSafeDataUrl(btn.dataset.url);
-  await renderStudio(false);
-  await updateSingleThumb(state.active);
+  const targetIdx = state.active;
+  const targetSlide = state.slides[targetIdx];
+  if (!btn || !targetSlide) return;
+  setStatus('stage3-status', 'Téléchargement sécurisé de la photo libre…');
+  const safeImg = await urlToSafeDataUrl(btn.dataset.url, btn.dataset.thumb || '');
+  if (!safeImg) {
+    setStatus('stage3-status', 'Cette photo bloque le téléchargement sécurisé (CORS). Choisissez une autre miniature ou importez votre image.', 'err');
+    return;
+  }
+  targetSlide.image = await compressImageDataUrl(safeImg);
+  if (state.active === targetIdx) await renderStudio(false);
+  await updateSingleThumb(targetIdx);
   saveLocal(true);
   setStatus('stage3-status', 'Photo libre appliquée sur la page active !', 'ok');
 });
@@ -3640,12 +4234,14 @@ $('ov-grid').addEventListener('click', async e => {
 $('btn-upload-one').addEventListener('click', () => $('file-photo').click());
 $('file-photo').addEventListener('change', e => {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+  const targetIdx = state.active;
+  const targetSlide = state.slides[targetIdx];
+  if (!targetSlide) return;
   const r = new FileReader();
   r.onload = async () => {
-    const s = state.slides[state.active]; if (!s) return;
-    s.image = r.result;
-    await renderStudio(false);
-    await updateSingleThumb(state.active);
+    targetSlide.image = await compressImageDataUrl(r.result);
+    if (state.active === targetIdx) await renderStudio(false);
+    await updateSingleThumb(targetIdx);
     saveLocal(true);
     setStatus('stage3-status', 'Photo importée.', 'ok');
   };
@@ -3653,46 +4249,133 @@ $('file-photo').addEventListener('change', e => {
 });
 
 $('btn-export-pdf').addEventListener('click', async () => {
+  if (state.exporting) return;
+  state.exporting = true;
   $('btn-export-pdf').disabled = true;
+  $('btn-export-pptx').disabled = true;
+  $('btn-export-png').disabled = true;
   setStatus('stage3-status', 'Export PDF en cours…');
   try { await exportPdf(state.slides, meta()); setStatus('stage3-status', `PDF téléchargé (${state.slides.length} pages).`, 'ok'); }
   catch (e) { setStatus('stage3-status', 'Erreur PDF : ' + e.message, 'err'); }
-  finally { $('btn-export-pdf').disabled = false; }
+  finally {
+    state.exporting = false;
+    $('btn-export-pdf').disabled = false;
+    $('btn-export-pptx').disabled = false;
+    $('btn-export-png').disabled = false;
+  }
 });
 $('btn-export-pptx').addEventListener('click', async () => {
+  if (state.exporting) return;
+  state.exporting = true;
+  $('btn-export-pdf').disabled = true;
   $('btn-export-pptx').disabled = true;
+  $('btn-export-png').disabled = true;
   setStatus('stage3-status', 'Export PowerPoint en cours…');
   try { await exportPptx(state.slides, meta()); setStatus('stage3-status', 'Fichier PowerPoint (.pptx) téléchargé.', 'ok'); }
   catch (e) { setStatus('stage3-status', 'Erreur PPTX : ' + e.message, 'err'); }
-  finally { $('btn-export-pptx').disabled = false; }
+  finally {
+    state.exporting = false;
+    $('btn-export-pdf').disabled = false;
+    $('btn-export-pptx').disabled = false;
+    $('btn-export-png').disabled = false;
+  }
 });
-$('btn-export-png').addEventListener('click', () => exportPng($('slide-canvas'), state.active));
-$('btn-save-json').addEventListener('click', () => exportJson({ author: state.author, theme: state.theme, themeId: state.themeId, format: state.format, slides: state.slides }));
+$('btn-export-png').addEventListener('click', () => {
+  if (state.exporting) return;
+  state.exporting = true;
+  try {
+    exportPng($('slide-canvas'), state.active, state.theme || state.slides[0]?.title || '');
+    setStatus('stage3-status', `Slide ${state.active + 1} exportée en PNG.`, 'ok');
+  } catch (e) {
+    setStatus('stage3-status', 'Erreur PNG : ' + e.message, 'err');
+  } finally {
+    state.exporting = false;
+  }
+});
+$('btn-save-json').addEventListener('click', () => exportJson({
+  author: state.author,
+  tagline: state.tagline,
+  theme: state.theme,
+  themeId: state.themeId,
+  visualStyle: state.visualStyle,
+  fontStyle: state.fontStyle,
+  bgTexture: state.bgTexture,
+  corners: state.corners,
+  titleAlign: state.titleAlign,
+  format: state.format,
+  audience: state.audience,
+  imageStyle: state.imageStyle,
+  slides: state.slides
+}));
 $('btn-load-json').addEventListener('click', () => $('file-json').click());
 $('file-json').addEventListener('change', e => {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 15 * 1024 * 1024) {
+    setStatus('stage3-status', 'Fichier JSON trop volumineux (max 15 Mo).', 'err');
+    return;
+  }
+  if (!confirmOverwriteIfImages('ouvrir ce fichier projet')) return;
   const r = new FileReader();
   r.onload = () => {
     try {
       const d = JSON.parse(r.result);
-      if (!Array.isArray(d.slides) || !d.slides.length) throw new Error('Format invalide');
-      state.author = d.author || state.author;
-      state.theme = d.theme || '';
+      if (!d || !Array.isArray(d.slides) || !d.slides.length) throw new Error('Format invalide');
+      const cleanSlides = d.slides.slice(0, 50).map(raw => {
+        const s = raw && typeof raw === 'object' ? raw : {};
+        const rawImg = typeof s.image === 'string' ? s.image.trim() : '';
+        const safeImg = /^data:image\/(png|jpeg|webp|gif);base64,/i.test(rawImg) ? rawImg : '';
+        const cleanCols = Array.isArray(s.columns)
+          ? s.columns.filter(c => c && typeof c === 'object').slice(0, 4).map(c => ({
+              name: String(c.name || ''),
+              tag: String(c.tag || c.tagline || ''),
+              tagline: String(c.tagline || c.tag || ''),
+              items: Array.isArray(c.items) ? c.items.map(it => String(it || '')).filter(Boolean).slice(0, 6) : [],
+              ideal: String(c.ideal || '')
+            }))
+          : undefined;
+        return {
+          ...s,
+          kind: VALID_KINDS.has(s.kind) ? s.kind : 'photo',
+          title: String(s.title || ''),
+          caption: String(s.caption || ''),
+          leftCol: String(s.leftCol || ''),
+          rightCol: String(s.rightCol || ''),
+          imagePrompt: String(s.imagePrompt || ''),
+          quote: typeof s.quote === 'string' ? s.quote : '',
+          chartData: typeof s.chartData === 'string' ? s.chartData : '',
+          pillars: Array.isArray(s.pillars) ? s.pillars.map(p => String(p || '')) : [],
+          ...(cleanCols ? { columns: cleanCols } : {}),
+          image: safeImg,
+          loading: false
+        };
+      });
+      clearImgCache();
+      state.author = typeof d.author === 'string' ? d.author.slice(0, 80) : '';
+      state.tagline = typeof d.tagline === 'string' ? d.tagline.slice(0, 80) : state.tagline;
+      state.theme = typeof d.theme === 'string' ? d.theme.slice(0, 120) : '';
       state.themeId = THEMES[d.themeId] ? d.themeId : 'ivory';
+      state.visualStyle = VISUAL_STYLES.some(v => v.id === d.visualStyle) ? d.visualStyle : 'editorial';
+      state.fontStyle = FONT_STYLES.some(x => x.id === d.fontStyle) ? d.fontStyle : 'modern';
+      state.bgTexture = BG_TEXTURES.some(x => x.id === d.bgTexture) ? d.bgTexture : 'solid';
+      state.corners = CORNER_STYLES.some(x => x.id === d.corners) ? d.corners : 'balanced';
+      state.titleAlign = d.titleAlign === 'center' ? 'center' : 'left';
       state.format = d.format === '16:9' ? '16:9' : '4:5';
-      state.slides = d.slides;
+      if (typeof d.audience === 'string' && d.audience) state.audience = d.audience;
+      if (typeof d.imageStyle === 'string' && STYLE_PROMPTS[d.imageStyle]) state.imageStyle = d.imageStyle;
+      state.slides = cleanSlides;
       state.active = 0;
       syncControlsFromState();
+      saveLocal(true);
       goStep(3);
-      setStatus('stage3-status', 'Projet chargé.', 'ok');
-    } catch { setStatus('stage3-status', 'Fichier JSON non reconnu.', 'err'); }
+      setStatus('stage3-status', `Projet chargé (${cleanSlides.length} pages).`, 'ok');
+    } catch { setStatus('stage3-status', 'Fichier JSON non reconnu ou invalide.', 'err'); }
   };
   r.readAsText(f);
 });
 
 // Coach controls
-$('btn-coach-prev').addEventListener('click', () => { state.active--; renderCoachView(); });
-$('btn-coach-next').addEventListener('click', () => { state.active++; renderCoachView(); });
+$('btn-coach-prev').addEventListener('click', () => { state.active--; clampActive(); resetCoachForSlide(); renderCoachView(); });
+$('btn-coach-next').addEventListener('click', () => { state.active++; clampActive(); resetCoachForSlide(); renderCoachView(); });
 $('btn-coach-rec').addEventListener('click', () => {
   if (coachDictation.isActive()) {
     coachDictation.stop();
@@ -3717,9 +4400,15 @@ $('btn-coach-rec').addEventListener('click', () => {
 document.addEventListener('keydown', e => {
   if (e.target.closest('input,textarea,select')) return;
   if ((state.step === 3 || state.step === 4) && e.key === 'ArrowRight' && state.active < state.slides.length - 1) {
-    state.active++; state.step === 3 ? renderStudio(false) : renderCoachView();
+    state.active++;
+    clampActive();
+    if (state.step === 3) { hidePhotoPicker(); renderStudio(false); }
+    else { resetCoachForSlide(); renderCoachView(); }
   } else if ((state.step === 3 || state.step === 4) && e.key === 'ArrowLeft' && state.active > 0) {
-    state.active--; state.step === 3 ? renderStudio(false) : renderCoachView();
+    state.active--;
+    clampActive();
+    if (state.step === 3) { hidePhotoPicker(); renderStudio(false); }
+    else { resetCoachForSlide(); renderCoachView(); }
   }
 });
 
@@ -3738,16 +4427,17 @@ $('btn-install').addEventListener('click', async () => {
   $('btn-install').classList.add('hidden');
 });
 
-// Restore local state & sync all UI controls
-try {
-  const saved = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+// Restore local state (localStorage + IndexedDB) & sync all UI controls
+loadProjectState().then(saved => {
   if (saved && Array.isArray(saved.slides) && saved.slides.length) {
-    Object.assign(state, saved, { step: 1, generating: false, stopRequested: false });
+    Object.assign(state, saved, { step: 1, generating: false, exporting: false, stopRequested: false });
+    clampActive();
     syncControlsFromState();
     renderDaBox();
   }
-} catch {}
+}).catch(() => {});
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
