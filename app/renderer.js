@@ -24,10 +24,35 @@ export const VISUAL_STYLES = [
   { id: 'luxe',      label: 'Minimal Luxe' }
 ];
 
+export const FONT_STYLES = [
+  { id: 'modern',    label: 'Moderne',   titleFont: 'Inter, sans-serif', uppercase: false },
+  { id: 'editorial', label: 'Éditorial', titleFont: 'Georgia, "Times New Roman", serif', uppercase: false },
+  { id: 'tech',      label: 'Tech Mono', titleFont: 'ui-monospace, SFMono-Regular, Menlo, monospace', uppercase: false },
+  { id: 'impact',    label: 'Impact',    titleFont: 'Inter, sans-serif', uppercase: true }
+];
+
+export const BG_TEXTURES = [
+  { id: 'solid',    label: 'Uni' },
+  { id: 'gradient', label: 'Dégradé' },
+  { id: 'dots',     label: 'Points' },
+  { id: 'grid',     label: 'Grille' },
+  { id: 'halo',     label: 'Halo doux' }
+];
+
+export const CORNER_STYLES = [
+  { id: 'sharp',    label: 'Carré',     r: 4 },
+  { id: 'balanced', label: 'Équilibré', r: 18 },
+  { id: 'round',    label: 'Arrondi',   r: 34 }
+];
+
 export const SLIDE_KINDS = [
   { id: 'cover',       label: 'Couverture (Glissez →)' },
   { id: 'photo',       label: 'Visuel bord-à-bord + Thèse' },
   { id: 'photo-round', label: 'Visuel carte arrondie' },
+  { id: 'radar',       label: 'Radar / Araignée (5 axes)' },
+  { id: 'bar',         label: 'Graphique Barres' },
+  { id: 'line',        label: 'Courbe / Tendance' },
+  { id: 'donut',       label: 'Anneau / Répartition' },
   { id: 'split',       label: 'Diptyque Avant / Après' },
   { id: 'metrics',     label: 'Chiffres clés + Visuel' },
   { id: 'cycle',       label: 'Schéma Cycle (4 étapes)' },
@@ -84,14 +109,15 @@ function wrapText(ctx, text, maxW, maxLines = 4) {
   return wrapTextInfo(ctx, text, maxW, maxLines).lines;
 }
 
-function fitTitle(ctx, text, maxW, maxLines, startSize, minSize = 38) {
-  let size = startSize;
-  ctx.font = `800 ${size}px Inter, sans-serif`;
-  let res = wrapTextInfo(ctx, text, maxW, maxLines);
+function fitTitle(ctx, text, maxW, maxLines, startSize, minSize = 38, fontFamily = 'Inter, sans-serif', uppercase = false) {
+  const raw = uppercase ? String(text || '').toUpperCase() : String(text || '');
+  let size = uppercase ? Math.round(startSize * 0.88) : startSize;
+  ctx.font = `800 ${size}px ${fontFamily}`;
+  let res = wrapTextInfo(ctx, raw, maxW, maxLines);
   while (size > minSize && (res.truncated || res.lines.some(l => ctx.measureText(l).width > maxW))) {
     size -= 4;
-    ctx.font = `800 ${size}px Inter, sans-serif`;
-    res = wrapTextInfo(ctx, text, maxW, maxLines);
+    ctx.font = `800 ${size}px ${fontFamily}`;
+    res = wrapTextInfo(ctx, raw, maxW, maxLines);
   }
   return { size, lines: res.lines };
 }
@@ -493,10 +519,353 @@ function drawStyledCoverImage(ctx, img, x, y, w, h, radius, styleId, T) {
   ctx.restore();
 }
 
+/* ---------- Executive Data Visualizations (Radar, Bar, Line, Donut) ---------- */
+export function getDefaultChartData(kind) {
+  if (kind === 'radar') return 'Vitesse : 92 | 45\nQualité : 88 | 62\nCoût : 82 | 48\nAutonomie : 90 | 35\nContrôle : 95 | 72';
+  if (kind === 'bar') return 'E-mails : 85\nSynthèse : 78\nVeille : 68\nReporting : 92';
+  if (kind === 'line') return 'Sem. 1 : 22\nSem. 2 : 39\nSem. 3 : 58\nSem. 4 : 76\nSem. 5 : 94';
+  if (kind === 'donut') return 'Gain direct : 45\nQualité : 25\nRéactivité : 18\nVeille : 12';
+  return 'Axe 1 : 85\nAxe 2 : 72\nAxe 3 : 90\nAxe 4 : 65';
+}
+
+function parseChartData(slide) {
+  const raw = String(slide.chartData || '').trim() || getDefaultChartData(slide.kind);
+  const rows = raw.split(/\n+/).map(line => {
+    const clean = line.trim();
+    if (!clean) return null;
+    const sep = clean.includes(':') ? ':' : (clean.includes('=') ? '=' : '|');
+    const idx = clean.indexOf(sep);
+    if (idx === -1) return null;
+    const label = clean.slice(0, idx).trim().slice(0, 22);
+    const valPart = clean.slice(idx + 1).trim();
+    const nums = valPart.split('|').map(x => parseFloat(String(x).replace(',', '.').replace(/[^\d.-]/g, ''))).filter(n => !Number.isNaN(n));
+    if (!label || !nums.length) return null;
+    return { label, v1: Math.max(0, nums[0]), v2: nums.length > 1 ? Math.max(0, nums[1]) : null };
+  }).filter(Boolean).slice(0, 8);
+  return rows.length >= 2 ? rows : parseChartData({ kind: slide.kind, chartData: getDefaultChartData(slide.kind) });
+}
+
+function drawChartCard(ctx, x, y, w, h, T, r) {
+  const pad = Math.round(w * 0.052);
+  const cx = x + pad, cy = y + 12, cw = w - pad * 2, ch = h - 24;
+  ctx.save();
+  ctx.fillStyle = T.surface;
+  roundRect(ctx, cx, cy, cw, ch, r);
+  ctx.fill();
+  ctx.strokeStyle = T.soft;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  return { cx, cy, cw, ch };
+}
+
+function drawRadarChart(ctx, x, y, w, h, slide, T, r) {
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const items = parseChartData(slide).slice(0, 6);
+  const n = items.length;
+  const maxVal = Math.max(100, ...items.map(d => Math.max(d.v1, d.v2 || 0)));
+  const centerX = cx + cw / 2;
+  const centerY = cy + ch * 0.52;
+  const rad = Math.min(cw * 0.30, ch * 0.34);
+  const hasCompare = items.some(d => d.v2 !== null);
+
+  // Concentric rings
+  ctx.save();
+  [0.25, 0.5, 0.75, 1].forEach(lvl => {
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+      const px = centerX + Math.cos(a) * rad * lvl;
+      const py = centerY + Math.sin(a) * rad * lvl;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = T.muted;
+    ctx.globalAlpha = lvl === 1 ? 0.28 : 0.14;
+    ctx.lineWidth = lvl === 1 ? 2 : 1.5;
+    ctx.stroke();
+  });
+
+  // Spokes & axis labels
+  ctx.globalAlpha = 0.16;
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY);
+    ctx.lineTo(centerX + Math.cos(a) * rad, centerY + Math.sin(a) * rad);
+    ctx.strokeStyle = T.muted;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Secondary comparison polygon (Avant)
+  if (hasCompare) {
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+      const ratio = Math.min(1, (items[i].v2 ?? 0) / maxVal);
+      const px = centerX + Math.cos(a) * rad * ratio;
+      const py = centerY + Math.sin(a) * rad * ratio;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = T.muted;
+    ctx.globalAlpha = 0.14;
+    ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = T.muted;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Primary polygon (Avec / Cible)
+  ctx.beginPath();
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+    const ratio = Math.min(1, items[i].v1 / maxVal);
+    const px = centerX + Math.cos(a) * rad * ratio;
+    const py = centerY + Math.sin(a) * rad * ratio;
+    pts.push({ px, py, a, item: items[i] });
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = T.accent;
+  ctx.globalAlpha = 0.24;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = T.accent;
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+
+  // Vertices & Labels
+  pts.forEach(({ px, py, a, item }) => {
+    ctx.fillStyle = T.surface;
+    ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = T.accent;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    const lx = centerX + Math.cos(a) * (rad + 46);
+    const ly = centerY + Math.sin(a) * (rad + 36);
+    ctx.textAlign = Math.abs(Math.cos(a)) < 0.2 ? 'center' : (Math.cos(a) > 0 ? 'left' : 'right');
+    ctx.fillStyle = T.ink;
+    ctx.font = '800 23px Inter, sans-serif';
+    ctx.fillText(item.label, lx, ly);
+    ctx.fillStyle = T.accent;
+    ctx.font = '700 20px Inter, sans-serif';
+    ctx.fillText(hasCompare && item.v2 !== null ? `${item.v1} vs ${item.v2}` : `${item.v1}`, lx, ly + 25);
+  });
+
+  if (hasCompare) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = T.accent;
+    roundRect(ctx, cx + 28, cy + 22, 16, 16, 4); ctx.fill();
+    ctx.fillStyle = T.ink;
+    ctx.font = '700 19px Inter, sans-serif';
+    ctx.fillText('Cible / Après', cx + 52, cy + 37);
+    ctx.fillStyle = T.muted;
+    roundRect(ctx, cx + 210, cy + 22, 16, 16, 4); ctx.fill();
+    ctx.fillText('Référence / Avant', cx + 234, cy + 37);
+  }
+  ctx.restore();
+}
+
+function drawBarChart(ctx, x, y, w, h, slide, T, r) {
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const items = parseChartData(slide).slice(0, 6);
+  const maxVal = Math.max(1, ...items.map(d => d.v1));
+  const topVal = Math.max(...items.map(d => d.v1));
+  const padX = 40, padY = 44;
+  const rowH = (ch - padY * 2) / items.length;
+  const labelW = Math.min(240, cw * 0.30);
+  const barMaxW = cw - padX * 2 - labelW - 90;
+
+  ctx.save();
+  items.forEach((d, i) => {
+    const ry = cy + padY + i * rowH + rowH * 0.2;
+    const bh = Math.min(44, rowH * 0.48);
+    ctx.fillStyle = T.ink;
+    ctx.font = '700 24px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(d.label, cx + padX, ry + bh * 0.72, labelW - 16);
+
+    const bx = cx + padX + labelW;
+    ctx.fillStyle = T.soft;
+    roundRect(ctx, bx, ry, barMaxW, bh, Math.min(14, r)); ctx.fill();
+
+    const fillW = Math.max(18, (d.v1 / maxVal) * barMaxW);
+    ctx.fillStyle = d.v1 === topVal ? T.accent : T.darkBar;
+    roundRect(ctx, bx, ry, fillW, bh, Math.min(14, r)); ctx.fill();
+
+    ctx.fillStyle = d.v1 === topVal ? T.accent : T.ink;
+    ctx.font = '800 25px Inter, sans-serif';
+    ctx.fillText(String(d.v1), bx + fillW + 16, ry + bh * 0.74);
+  });
+  ctx.restore();
+}
+
+function drawLineChart(ctx, x, y, w, h, slide, T, r) {
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const items = parseChartData(slide).slice(0, 7);
+  const maxVal = Math.max(1, ...items.map(d => d.v1)) * 1.15;
+  const padL = 56, padR = 56, padT = 64, padB = 72;
+  const gw = cw - padL - padR, gh = ch - padT - padB;
+  const gx = cx + padL, gy = cy + padT;
+
+  ctx.save();
+  for (let k = 0; k <= 4; k++) {
+    const ly = gy + (gh * k) / 4;
+    ctx.strokeStyle = T.muted;
+    ctx.globalAlpha = 0.14;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(gx, ly); ctx.lineTo(gx + gw, ly); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  const pts = items.map((d, i) => ({
+    px: gx + (items.length > 1 ? (gw * i) / (items.length - 1) : gw / 2),
+    py: gy + gh - (d.v1 / maxVal) * gh,
+    d
+  }));
+
+  // Gradient area under curve
+  const grad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+  grad.addColorStop(0, T.accent);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.beginPath();
+  ctx.moveTo(pts[0].px, gy + gh);
+  pts.forEach(p => ctx.lineTo(p.px, p.py));
+  ctx.lineTo(pts[pts.length - 1].px, gy + gh);
+  ctx.closePath();
+  ctx.globalAlpha = 0.20;
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Bold trend line
+  ctx.globalAlpha = 1;
+  ctx.beginPath();
+  pts.forEach((p, i) => { if (i === 0) ctx.moveTo(p.px, p.py); else ctx.lineTo(p.px, p.py); });
+  ctx.strokeStyle = T.accent;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Nodes & labels
+  pts.forEach(({ px, py, d }) => {
+    ctx.fillStyle = T.surface;
+    ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = T.accent;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = T.accent;
+    ctx.font = '800 22px Inter, sans-serif';
+    ctx.fillText(String(d.v1), px, py - 18);
+
+    ctx.fillStyle = T.ink;
+    ctx.font = '700 20px Inter, sans-serif';
+    ctx.fillText(d.label, px, gy + gh + 36, gw / items.length + 14);
+  });
+  ctx.restore();
+}
+
+function drawDonutChart(ctx, x, y, w, h, slide, T, r) {
+  const { cx, cy, cw, ch } = drawChartCard(ctx, x, y, w, h, T, r);
+  const items = parseChartData(slide).slice(0, 5);
+  const sum = Math.max(1, items.reduce((a, b) => a + b.v1, 0));
+  const palette = [T.accent, T.darkBar, T.accentLight, T.muted, '#94A3B8'];
+
+  const dcx = cx + cw * 0.32;
+  const dcy = cy + ch * 0.5;
+  const outerR = Math.min(cw * 0.24, ch * 0.34);
+  const ringW = Math.round(outerR * 0.34);
+
+  ctx.save();
+  let start = -Math.PI / 2;
+  items.forEach((d, i) => {
+    const slice = (d.v1 / sum) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(dcx, dcy, outerR, start, start + slice - 0.03);
+    ctx.strokeStyle = palette[i % palette.length];
+    ctx.lineWidth = ringW;
+    ctx.stroke();
+    start += slice;
+  });
+
+  // Center KPI
+  const topPct = Math.round((items[0].v1 / sum) * 100);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = T.ink;
+  ctx.font = '800 54px Inter, sans-serif';
+  ctx.fillText(`${topPct}%`, dcx, dcy + 8);
+  ctx.fillStyle = T.muted;
+  ctx.font = '700 20px Inter, sans-serif';
+  ctx.fillText(items[0].label, dcx, dcy + 38, outerR * 1.3);
+
+  // Right legend
+  const lx = cx + cw * 0.60;
+  const lyStart = cy + (ch - items.length * 76) / 2 + 24;
+  ctx.textAlign = 'left';
+  items.forEach((d, i) => {
+    const ly = lyStart + i * 76;
+    const pct = Math.round((d.v1 / sum) * 100);
+    ctx.fillStyle = palette[i % palette.length];
+    roundRect(ctx, lx, ly - 16, 20, 20, 6); ctx.fill();
+    ctx.fillStyle = T.ink;
+    ctx.font = '800 24px Inter, sans-serif';
+    ctx.fillText(d.label, lx + 32, ly + 2, cw * 0.32);
+    ctx.fillStyle = T.muted;
+    ctx.font = '700 21px Inter, sans-serif';
+    ctx.fillText(`${pct} % (${d.v1})`, lx + 32, ly + 30);
+  });
+  ctx.restore();
+}
+
+function drawBgTexture(ctx, W, H, T, textureId) {
+  if (!textureId || textureId === 'solid') return;
+  ctx.save();
+  if (textureId === 'gradient') {
+    const g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, T.bg);
+    g.addColorStop(1, T.soft);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  } else if (textureId === 'dots') {
+    ctx.fillStyle = T.ink;
+    ctx.globalAlpha = 0.08;
+    for (let x = 32; x < W; x += 42) {
+      for (let y = 32; y < H; y += 42) {
+        ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  } else if (textureId === 'grid') {
+    ctx.strokeStyle = T.ink;
+    ctx.globalAlpha = 0.055;
+    ctx.lineWidth = 1;
+    for (let x = 56; x < W; x += 56) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 56; y < H; y += 56) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  } else if (textureId === 'halo') {
+    const g = ctx.createRadialGradient(W * 0.85, H * 0.15, 20, W * 0.85, H * 0.15, W * 0.65);
+    g.addColorStop(0, T.accent);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
 export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}) {
   await document.fonts.ready;
   const T = THEMES[meta.themeId] || THEMES.ivory;
   const styleId = meta.visualStyle || 'editorial';
+  const fontCfg = FONT_STYLES.find(f => f.id === meta.fontStyle) || FONT_STYLES[0];
+  const cornerCfg = CORNER_STYLES.find(c => c.id === meta.corners) || CORNER_STYLES[1];
+  const titleAlign = meta.titleAlign === 'center' ? 'center' : 'left';
   const isWide = meta.format === '16:9';
   const W = isWide ? 1600 : 1080;
   const H = isWide ? 900 : 1350;
@@ -512,6 +881,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 
   ctx.fillStyle = T.bg;
   ctx.fillRect(0, 0, W, H);
+  drawBgTexture(ctx, W, H, T, meta.bgTexture);
   drawVisualStyleDecor(ctx, W, H, M, T, styleId, index);
 
   ctx.fillStyle = T.ink;
@@ -541,7 +911,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
       ctx.font = '700 24px Inter, sans-serif';
       ctx.fillText((meta.author || 'Studio Exécutif').toUpperCase(), M, 84, W - M * 2);
       ctx.fillStyle = T.darkText;
-      const ft = fitTitle(ctx, slide.title || 'À vous de jouer.', W - M * 2, 2, 72, 48);
+      const ft = fitTitle(ctx, slide.title || 'À vous de jouer.', W - M * 2, 2, 72, 48, fontCfg.titleFont, fontCfg.uppercase);
       ft.lines.forEach((l, i) => ctx.fillText(l, M, 340 + i * (ft.size * 1.18)));
       ctx.fillStyle = '#CBD5E1';
       ctx.font = '600 34px Inter, sans-serif';
@@ -554,7 +924,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 
     const leftW = 680;
     ctx.fillStyle = T.ink;
-    const ft = fitTitle(ctx, slide.title || '', leftW, 3, 58, 38);
+    const ft = fitTitle(ctx, slide.title || '', leftW, 3, 58, 38, fontCfg.titleFont, fontCfg.uppercase);
     ft.lines.forEach((l, i) => ctx.fillText(l, M, 200 + i * (ft.size * 1.15)));
     const titleBottom = 200 + ft.lines.length * (ft.size * 1.15);
 
@@ -583,16 +953,20 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     else if (slide.kind === 'timeline') drawTimeline(ctx, vx, vy, vw, vh, slide.pillars, T);
     else if (slide.kind === 'split') drawSplitCompare(ctx, vx, vy, vw, vh, slide, T);
     else if (slide.kind === 'quote') drawQuoteStage(ctx, vx, vy, vw, vh, slide, T);
+    else if (slide.kind === 'radar') drawRadarChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
+    else if (slide.kind === 'bar') drawBarChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
+    else if (slide.kind === 'line') drawLineChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
+    else if (slide.kind === 'donut') drawDonutChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
     else {
       const img = await loadImg(slide.image);
-      if (img) drawStyledCoverImage(ctx, img, vx, vy, vw, vh, 24, styleId, T);
+      if (img) drawStyledCoverImage(ctx, img, vx, vy, vw, vh, cornerCfg.r, styleId, T);
       else {
         ctx.fillStyle = T.soft;
-        roundRect(ctx, vx, vy, vw, vh, 24); ctx.fill();
+        roundRect(ctx, vx, vy, vw, vh, cornerCfg.r); ctx.fill();
         ctx.fillStyle = T.muted;
         ctx.textAlign = 'center';
         ctx.font = '700 26px Inter, sans-serif';
-        ctx.fillText(slide.loading ? 'Génération en cours…' : 'Visuel IA gratuit ou photo', vx + vw / 2, vy + vh / 2, vw - 48);
+        ctx.fillText(slide.loading ? 'Génération en cours…' : 'Photo libre, Radar ou Graphique', vx + vw / 2, vy + vh / 2, vw - 48);
         ctx.textAlign = 'left';
       }
     }
@@ -601,8 +975,11 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 
   // 4:5 LinkedIn Carousel layout
   ctx.fillStyle = T.ink;
-  const ft = fitTitle(ctx, slide.title || '', W - M * 2, 2, 72, 44);
-  ft.lines.forEach((l, i) => ctx.fillText(l, M, 170 + i * (ft.size * 1.12)));
+  const ft = fitTitle(ctx, slide.title || '', W - M * 2, 2, 72, 44, fontCfg.titleFont, fontCfg.uppercase);
+  ctx.textAlign = titleAlign;
+  const tx = titleAlign === 'center' ? W / 2 : M;
+  ft.lines.forEach((l, i) => ctx.fillText(l, tx, 170 + i * (ft.size * 1.12)));
+  ctx.textAlign = 'left';
 
   const stageY = slide.kind === 'closing' ? 255 : 338;
   const stageH = slide.kind === 'closing' ? 855 : 645;
@@ -617,10 +994,18 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     drawSplitCompare(ctx, 0, stageY, W, stageH, slide, T);
   } else if (slide.kind === 'quote') {
     drawQuoteStage(ctx, 0, stageY, W, stageH, slide, T);
+  } else if (slide.kind === 'radar') {
+    drawRadarChart(ctx, 0, stageY, W, stageH, slide, T, cornerCfg.r);
+  } else if (slide.kind === 'bar') {
+    drawBarChart(ctx, 0, stageY, W, stageH, slide, T, cornerCfg.r);
+  } else if (slide.kind === 'line') {
+    drawLineChart(ctx, 0, stageY, W, stageH, slide, T, cornerCfg.r);
+  } else if (slide.kind === 'donut') {
+    drawDonutChart(ctx, 0, stageY, W, stageH, slide, T, cornerCfg.r);
   } else {
     const img = await loadImg(slide.image);
     const padX = slide.kind === 'photo-round' ? M : 0;
-    const rad = slide.kind === 'photo-round' ? 28 : 0;
+    const rad = slide.kind === 'photo-round' ? cornerCfg.r : 0;
     if (img) drawStyledCoverImage(ctx, img, padX, stageY, W - padX * 2, stageH, rad, styleId, T);
     else {
       ctx.fillStyle = T.soft;
@@ -628,7 +1013,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
       ctx.fillStyle = T.muted;
       ctx.textAlign = 'center';
       ctx.font = '700 28px Inter, sans-serif';
-      ctx.fillText(slide.loading ? 'Génération du visuel…' : 'Cliquez « ⚡ Image IA gratuite » ou « 🖼 Photothèque »', W / 2, stageY + stageH / 2 - 14, W - 96);
+      ctx.fillText(slide.loading ? 'Génération du visuel…' : 'Choisissez un Radar, un Graphique ou une Photo libre', W / 2, stageY + stageH / 2 - 14, W - 96);
       if (slide.visualMetaphor) {
         ctx.font = '500 22px Inter, sans-serif';
         wrapText(ctx, slide.visualMetaphor, W - 160, 3).forEach((l, k) => ctx.fillText(l, W / 2, stageY + stageH / 2 + 28 + k * 30));

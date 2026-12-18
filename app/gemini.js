@@ -385,7 +385,7 @@ export function generateLocalStoryboard({ idea, audience, pageCount, imageStyle 
     imagePrompt: `${styleDesc}. Visual metaphor for: ${title}`, image: ''
   }];
   const midCount = target - 2;
-  const kinds = ['photo', 'pillars', 'cycle', 'metrics', 'photo'];
+  const kinds = ['photo', 'radar', 'pillars', 'bar', 'cycle', 'line', 'donut'];
   for (let i = 0; i < midCount; i++) {
     const k = kinds[i % kinds.length];
     const txt = points[i] || `Point clé n°${i + 1} de votre démonstration.`;

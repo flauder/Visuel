@@ -2,12 +2,13 @@
 
 import { isVoiceSupported, createDictation, speak, stopSpeaking, detectVoiceCommand } from './voice.js';
 import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, searchFreePhotosMulti, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
-import { renderSlideToCanvas, THEMES, VISUAL_STYLES, SLIDE_KINDS } from './renderer.js';
+import { renderSlideToCanvas, THEMES, VISUAL_STYLES, SLIDE_KINDS, getDefaultChartData } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
 
 const STATE_KEY = 'studio.pwa.v5.state';
-const NON_IMAGE_KINDS = ['cycle', 'pillars', 'timeline', 'split', 'quote', 'infographic'];
+const CHART_KINDS = ['radar', 'bar', 'line', 'donut'];
+const NON_IMAGE_KINDS = ['cycle', 'pillars', 'timeline', 'split', 'quote', 'infographic', ...CHART_KINDS];
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
@@ -20,6 +21,10 @@ const state = {
   imageStyle: 'photoreal',
   themeId: 'ivory',
   visualStyle: 'editorial',
+  fontStyle: 'modern',
+  bgTexture: 'solid',
+  corners: 'balanced',
+  titleAlign: 'left',
   imagePreset: 'photo',
   author: 'Xavier Flauder',
   tagline: 'IA et transformation',
@@ -32,7 +37,18 @@ const state = {
   stopRequested: false
 };
 
-const meta = () => ({ format: state.format, author: state.author, theme: state.theme, tagline: state.tagline, themeId: state.themeId, visualStyle: state.visualStyle });
+const meta = () => ({
+  format: state.format,
+  author: state.author,
+  theme: state.theme,
+  tagline: state.tagline,
+  themeId: state.themeId,
+  visualStyle: state.visualStyle,
+  fontStyle: state.fontStyle,
+  bgTexture: state.bgTexture,
+  corners: state.corners,
+  titleAlign: state.titleAlign
+});
 
 function setStatus(id, msg, type = '') {
   const el = $(id);
@@ -68,6 +84,13 @@ function syncVStylePills() {
   });
 }
 
+function syncDesignPills() {
+  $('font-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === state.fontStyle)));
+  $('texture-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.texture === state.bgTexture)));
+  $('corner-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.corner === state.corners)));
+  $('align-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === state.titleAlign)));
+}
+
 function syncPresetPills() {
   $('preset-pills')?.querySelectorAll('.shape-pill').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.preset === state.imagePreset));
@@ -92,6 +115,7 @@ function syncControlsFromState() {
   syncGroup('pills-style', state.imageStyle);
   syncThemePills();
   syncVStylePills();
+  syncDesignPills();
   syncPresetPills();
   updateVoiceToggle();
 }
@@ -316,7 +340,13 @@ async function renderStudio(rebuildThumbs = false) {
   syncShapePills(kind);
   syncThemePills();
   syncVStylePills();
+  syncDesignPills();
   syncPresetPills();
+  const isChart = CHART_KINDS.includes(kind);
+  $('chart-data-wrap')?.classList.toggle('hidden', !isChart);
+  if (isChart && $('edit-chart')) {
+    $('edit-chart').value = s.chartData || getDefaultChartData(kind);
+  }
   $('edit-title').value = s.title || '';
   $('edit-caption').value = s.caption || '';
   $('edit-left').value = s.leftCol || '';
@@ -398,6 +428,7 @@ function loadDemo() {
     { kind: 'photo', title: 'Vous fixez l’objectif.\nIl choisit le chemin.', caption: 'Comme un robot laveur, il travaille dans les limites que vous fixez.', visualMetaphor: 'Robot aspirateur contournant un tapis avec une trajectoire bleu électrique.', imagePrompt: 'Ultra photorealistic sunlit Parisian living room with oak floor, sleek matte black robot vacuum moving around a beige rug, subtle electric blue navigation line along floor edge, 35mm architectural photography, no text' },
     { kind: 'pillars', title: 'Qu’y a-t-il\nsous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'], visualMetaphor: 'Grille 4 piliers pastel numérotés', imagePrompt: '' },
     { kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.', visualMetaphor: 'Schéma cycle bleu électrique Planifier → Agir → Vérifier → Corriger', imagePrompt: '' },
+    { kind: 'radar', title: 'Agent IA vs Manuel :\nl’écart sur 5 critères.', caption: 'Vous gagnez en vitesse et autonomie tout en gardant le contrôle humain.', chartData: 'Vitesse : 94 | 42\nQualité : 88 | 65\nCoût : 84 | 50\nAutonomie : 91 | 30\nContrôle : 95 | 75', visualMetaphor: 'Radar comparatif 5 axes', imagePrompt: '' },
     { kind: 'metrics', title: 'Qu’est-ce que ça\nvous rapporte ?', caption: '30 minutes gagnées sur vos e-mails. À comparer au coût des tokens.', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', visualMetaphor: 'Deux chronomètres bleu nuit côte à côte à 45 min et 15 min.', imagePrompt: 'Minimalist 3D studio render of two matte deep navy analog stopwatches side by side on a warm cream stone surface, electric blue dials showing 45 minutes and 15 minutes, soft natural shadows' },
     { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Post-it jaune entouré de 4 tâches automatisables sur mur crème.', imagePrompt: 'Ultra photorealistic warm cream wall with sunlit plant shadows, minimalist arrangement of one large yellow sticky note surrounded by four small pastel blue and cream blank sticky notes, clean studio photo, no text' }
   ];
@@ -568,6 +599,21 @@ $('vstyle-pills').addEventListener('click', async e => {
   setStatus('stage3-status', `Habillage graphique : ${lbl}.`, 'ok');
 });
 
+function bindDesignGroup(id, attr, prop) {
+  $(id)?.addEventListener('click', async e => {
+    const b = e.target.closest('.shape-pill');
+    if (!b || !b.dataset[attr]) return;
+    state[prop] = b.dataset[attr];
+    syncDesignPills();
+    saveLocal(true);
+    await renderStudio(true);
+  });
+}
+bindDesignGroup('font-pills', 'font', 'fontStyle');
+bindDesignGroup('texture-pills', 'texture', 'bgTexture');
+bindDesignGroup('corner-pills', 'corner', 'corners');
+bindDesignGroup('align-pills', 'align', 'titleAlign');
+
 // Free photo art direction preset
 $('preset-pills').addEventListener('click', e => {
   const b = e.target.closest('.shape-pill');
@@ -577,6 +623,15 @@ $('preset-pills').addEventListener('click', e => {
   saveLocal();
 });
 
+function toggleChartEditorForSlide(s) {
+  const isChart = CHART_KINDS.includes(s.kind);
+  $('chart-data-wrap')?.classList.toggle('hidden', !isChart);
+  if (isChart && $('edit-chart')) {
+    if (!s.chartData) s.chartData = getDefaultChartData(s.kind);
+    $('edit-chart').value = s.chartData;
+  }
+}
+
 // 1-click visual shape / layout switcher
 $('shape-pills').addEventListener('click', async e => {
   const b = e.target.closest('.shape-pill');
@@ -585,22 +640,26 @@ $('shape-pills').addEventListener('click', async e => {
   s.kind = b.dataset.kind;
   $('edit-kind').value = s.kind;
   syncShapePills(s.kind);
+  toggleChartEditorForSlide(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
   updateSingleThumb(state.active);
   saveLocal();
 });
 
 let editRaf = 0;
-['edit-kind', 'edit-title', 'edit-caption', 'edit-left', 'edit-right', 'edit-prompt'].forEach(id => {
-  $(id).addEventListener('input', () => {
+['edit-kind', 'edit-title', 'edit-caption', 'edit-left', 'edit-right', 'edit-prompt', 'edit-chart'].forEach(id => {
+  $(id)?.addEventListener('input', () => {
     const s = state.slides[state.active]; if (!s) return;
+    const prevKind = s.kind;
     s.kind = $('edit-kind').value;
     syncShapePills(s.kind);
+    if (prevKind !== s.kind) toggleChartEditorForSlide(s);
     s.title = $('edit-title').value;
     s.caption = $('edit-caption').value;
     s.leftCol = $('edit-left').value;
     s.rightCol = $('edit-right').value;
     s.imagePrompt = $('edit-prompt').value;
+    if (CHART_KINDS.includes(s.kind) && $('edit-chart')) s.chartData = $('edit-chart').value;
     cancelAnimationFrame(editRaf);
     editRaf = requestAnimationFrame(async () => {
       await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());

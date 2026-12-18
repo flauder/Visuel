@@ -217,15 +217,57 @@
               <button type="button" class="shape-pill" data-vstyle="luxe" aria-pressed="false">Minimal Luxe</button>
             </div>
           </div>
+          <div class="opts-grid mt-0">
+            <div>
+              <p class="field-label">Typographie</p>
+              <div class="shape-pills" id="font-pills">
+                <button type="button" class="shape-pill" data-font="modern" aria-pressed="true">Moderne</button>
+                <button type="button" class="shape-pill" data-font="editorial" aria-pressed="false">Éditorial</button>
+                <button type="button" class="shape-pill" data-font="tech" aria-pressed="false">Tech Mono</button>
+                <button type="button" class="shape-pill" data-font="impact" aria-pressed="false">Impact</button>
+              </div>
+            </div>
+            <div>
+              <p class="field-label">Texture de fond</p>
+              <div class="shape-pills" id="texture-pills">
+                <button type="button" class="shape-pill" data-texture="solid" aria-pressed="true">Uni</button>
+                <button type="button" class="shape-pill" data-texture="gradient" aria-pressed="false">Dégradé</button>
+                <button type="button" class="shape-pill" data-texture="dots" aria-pressed="false">Points</button>
+                <button type="button" class="shape-pill" data-texture="grid" aria-pressed="false">Grille</button>
+                <button type="button" class="shape-pill" data-texture="halo" aria-pressed="false">Halo</button>
+              </div>
+            </div>
+          </div>
+          <div class="opts-grid mt-0">
+            <div>
+              <p class="field-label">Coins des cartes</p>
+              <div class="shape-pills" id="corner-pills">
+                <button type="button" class="shape-pill" data-corner="sharp" aria-pressed="false">Carré</button>
+                <button type="button" class="shape-pill" data-corner="balanced" aria-pressed="true">Équilibré</button>
+                <button type="button" class="shape-pill" data-corner="round" aria-pressed="false">Arrondi</button>
+              </div>
+            </div>
+            <div>
+              <p class="field-label">Alignement titre</p>
+              <div class="shape-pills" id="align-pills">
+                <button type="button" class="shape-pill" data-align="left" aria-pressed="true">Gauche</button>
+                <button type="button" class="shape-pill" data-align="center" aria-pressed="false">Centré</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="card">
           <div class="row-between mb-12">
-            <strong class="card-title">Forme &amp; contenu de la page</strong>
+            <strong class="card-title">Visuel, Graphique ou Radar (page active)</strong>
             <select id="edit-kind" class="txt select-compact" aria-label="Forme de la page">
               <option value="cover">Couverture (Glissez →)</option>
               <option value="photo">Visuel bord-à-bord</option>
               <option value="photo-round">Carte arrondie</option>
+              <option value="radar">Radar / Araignée</option>
+              <option value="bar">Graphique Barres</option>
+              <option value="line">Courbe / Tendance</option>
+              <option value="donut">Anneau / Répartition</option>
               <option value="split">Avant / Après</option>
               <option value="metrics">Chiffres clés</option>
               <option value="cycle">Schéma Cycle</option>
@@ -238,11 +280,15 @@
           </div>
           <div class="stack-12">
             <div>
-              <p class="field-label">Forme visuelle (1 clic)</p>
+              <p class="field-label">Type de visuel (1 clic — photo, graph ou radar)</p>
               <div class="shape-pills" id="shape-pills">
                 <button type="button" class="shape-pill" data-kind="cover" aria-pressed="false">Couverture</button>
                 <button type="button" class="shape-pill" data-kind="photo" aria-pressed="false">Photo pleine</button>
                 <button type="button" class="shape-pill" data-kind="photo-round" aria-pressed="false">Carte arrondie</button>
+                <button type="button" class="shape-pill" data-kind="radar" aria-pressed="false">🕸 Radar</button>
+                <button type="button" class="shape-pill" data-kind="bar" aria-pressed="false">📊 Barres</button>
+                <button type="button" class="shape-pill" data-kind="line" aria-pressed="false">📈 Courbe</button>
+                <button type="button" class="shape-pill" data-kind="donut" aria-pressed="false">🍩 Anneau</button>
                 <button type="button" class="shape-pill" data-kind="split" aria-pressed="false">Avant / Après</button>
                 <button type="button" class="shape-pill" data-kind="metrics" aria-pressed="false">Chiffres clés</button>
                 <button type="button" class="shape-pill" data-kind="cycle" aria-pressed="false">Cycle</button>
@@ -252,6 +298,10 @@
                 <button type="button" class="shape-pill" data-kind="infographic" aria-pressed="false">Infographie</button>
                 <button type="button" class="shape-pill" data-kind="closing" aria-pressed="false">Clôture</button>
               </div>
+            </div>
+            <div id="chart-data-wrap" class="hidden">
+              <label class="field-label" for="edit-chart">Données du graphique / radar (1 ligne par axe : Libellé : Valeur ou Val1 | Val2)</label>
+              <textarea id="edit-chart" class="txt" rows="4" placeholder="Vitesse : 92 | 45&#10;Qualité : 88 | 62&#10;Coût : 82 | 48&#10;Autonomie : 90 | 35&#10;Contrôle : 95 | 72"></textarea>
             </div>
             <div>
               <label class="field-label" for="edit-title">Titre (2 lignes max)</label>
