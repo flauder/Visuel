@@ -600,11 +600,13 @@ async function generateAllMissingImages() {
           });
           if (deckVersion !== myDeckVersion || state.slides[i] !== s) break;
           if (!sel.ok && sel.fallbackConceptC) {
-            // EF-18.2: below 0.3 relevance threshold -> switch to Concept C (no photo)
-            s.kind = 'typo';
-            if (Array.isArray(s.concepts) && s.concepts[2]) {
-              s.conceptChosen = { index: 2, chosenBy: 'auto' };
-              s.why = s.concepts[2].why;
+            if (s.kind !== 'metrics') {
+              // EF-18.2: below 0.3 relevance threshold -> switch to Concept C (no photo)
+              s.kind = 'typo';
+              if (Array.isArray(s.concepts) && s.concepts[2]) {
+                s.conceptChosen = { index: 2, chosenBy: 'auto' };
+                s.why = s.concepts[2].why;
+              }
             }
             s.loading = false;
             done++;

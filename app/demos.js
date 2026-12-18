@@ -360,7 +360,7 @@ $('btn-run-demos').addEventListener('click', async () => {
         setProgress(basePct + ((si + 0.5) / slides.length) * 7, `Projet ${spec.n}/10 · Slide ${si + 1}/${slides.length} : recherche image…`);
         const layout = computeSlideLayout(s, '4:5', 'executif');
         const res = await resolveSlideImageReal(s, layout, useGemini, runAbort.signal);
-        if (res.status === 'concept-c') {
+        if (res.status === 'concept-c' && s.kind !== 'metrics') {
           s.kind = 'typo';
           if (s.concepts?.[2]) {
             s.conceptChosen = { index: 2, chosenBy: 'auto' };

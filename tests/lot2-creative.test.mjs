@@ -75,3 +75,40 @@ test('Règle 10 (Page 6): jamais de famille Graphique sans chartData avec dataSo
   assert.equal(resUser.concepts[1].family, 'Graphique');
 });
 
+test('Page 6 (Projet 1): le concept recommandé est Chiffre clé et reste Chiffre clé sans photo (pas de bascule Composition éditoriale)', async () => {
+  const analyzed = analyzeDeck(DEMO_AGENT_IA_SLIDES, { theme: 'Comment fonctionne un agent IA', audience: 'Dirigeants', objective: 'expliquer' });
+  const enriched = generateConceptsForDeck(analyzed, { theme: 'Comment fonctionne un agent IA', audience: 'Dirigeants', objective: 'expliquer' });
+  const page6 = enriched[5];
+  const recommended = page6.concepts[page6.conceptChosen.index];
+  assert.equal(page6.analysis.intent, 'Statistique');
+  assert.equal(page6.analysis.recommendedFamily, 'Chiffre clé');
+  assert.equal(recommended.family, 'Chiffre clé');
+
+  // Vérifie le rendu sans image : chiffres monumentaux >= 76 px et conclusion italique serif, aucun cadre vide "Visuel / Chiffre clé"
+  const { renderSlideToCanvas } = await import('../app/renderer.js');
+  const prevDoc = globalThis.document;
+  globalThis.document = { fonts: { ready: Promise.resolve() } };
+  const drawn = [];
+  const ctx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left', globalAlpha: 1,
+    scale() {}, save() {}, restore() {}, fillRect() {}, strokeRect() {}, rect() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, arc() {}, clip() {}, drawImage() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    measureText: t => ({ width: String(t || '').length * 12 }),
+    fillText(t, x, y) { drawn.push({ t: String(t || ''), font: this.font, x, y }); },
+    fill() {}, stroke() {}
+  };
+  try {
+    await renderSlideToCanvas({ width: 0, height: 0, getContext: () => ctx }, page6, 5, 7, { format: '4:5', themeId: 'executif', universeId: 'executif', fontStyle: 'serif-exec', corners: 'sharp' });
+    assert.ok(drawn.every(d => !/Visuel \/ Chiffre clé/i.test(d.t)), 'Aucun texte placeholder vide sur Chiffre clé sans image');
+    const fig45 = drawn.find(d => d.t === '45 min');
+    assert.ok(fig45 && /76px/.test(fig45.font), `Chiffre monumental >= 76px attendu, reçu: ${fig45?.font}`);
+    const concl = drawn.find(d => d.t.includes('30 minutes gagnées'));
+    assert.ok(concl && /italic/i.test(concl.font), `Conclusion en italique serif attendue, reçu: ${concl?.font}`);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+

@@ -1481,6 +1481,83 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     return true;
   }
 
+  // Chiffre clé sans image : chiffres monumentaux (76 px à l'échelle 1280) au centre, libellés dessous, conclusion en italique serif
+  if (slide.kind === 'metrics' && !preloadedImg) {
+    const exec = !!T.isExec;
+    const weight = fontCfg.titleWeight || (exec ? 400 : 800);
+    const serifFont = exec ? '"Instrument Serif", Georgia, serif' : fontCfg.titleFont;
+    const isLong = String(slide.title || '').trim().length > 60;
+    const ft = fitTitle(ctx, slide.title || '', W - M * 2, isLong ? 3 : 2, layout.titleSize, 34, fontCfg.titleFont, fontCfg.uppercase);
+    ctx.fillStyle = T.ink;
+    ctx.font = `${weight} ${ft.size}px ${fontCfg.titleFont}`;
+    ctx.textAlign = 'left';
+    const titleY = isWide ? 168 : 172;
+    ft.lines.forEach((l, i) => ctx.fillText(l, M, titleY + i * (ft.size * layout.lineHeight), W - M * 2));
+
+    // Cadre central épuré (filet 1 px en Exécutif sobre, zéro arrondi, zéro aplat champagne)
+    const boxY = isWide ? 280 : 340;
+    const boxH = isWide ? 360 : 520;
+    const boxW = W - M * 2;
+    if (exec) {
+      ctx.strokeStyle = T.line || '#2b2a27';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(M + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
+    } else {
+      ctx.fillStyle = T.surface;
+      roundRect(ctx, M, boxY, boxW, boxH, cornerCfg.r); ctx.fill();
+    }
+
+    const [lBig, lSub] = (slide.leftCol || '').split('|').map(s => s.trim());
+    const [rBig, rSub] = (slide.rightCol || '').split('|').map(s => s.trim());
+    const hasBoth = !!(lBig && rBig);
+    const figSize = Math.round(76 * Math.max(1, W / 1280));
+    const figY = boxY + Math.round(boxH * 0.52);
+
+    ctx.textAlign = 'center';
+    if (hasBoth) {
+      const midX = W / 2;
+      ctx.strokeStyle = exec ? (T.line || '#2b2a27') : T.soft;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(midX + 0.5, boxY + 48); ctx.lineTo(midX + 0.5, boxY + boxH - 48); ctx.stroke();
+
+      const colMaxW = boxW / 2 - 48;
+      ctx.fillStyle = T.ink;
+      ctx.font = `${weight} ${figSize}px ${serifFont}`;
+      ctx.fillText(lBig, M + boxW * 0.25, figY, colMaxW);
+      ctx.fillStyle = T.accent;
+      ctx.fillText(rBig, M + boxW * 0.75, figY, colMaxW);
+
+      ctx.fillStyle = T.muted;
+      ctx.font = `500 ${isWide ? 24 : 26}px Inter, sans-serif`;
+      if (lSub) ctx.fillText(lSub, M + boxW * 0.25, figY + 52, colMaxW);
+      if (rSub) ctx.fillText(rSub, M + boxW * 0.75, figY + 52, colMaxW);
+    } else {
+      const singleBig = lBig || rBig || (slide.analysis?.numbers?.[0] || '—');
+      const singleSub = lSub || rSub || '';
+      ctx.fillStyle = T.accent;
+      ctx.font = `${weight} ${Math.round(figSize * 1.15)}px ${serifFont}`;
+      ctx.fillText(singleBig, W / 2, figY, boxW - 64);
+      if (singleSub) {
+        ctx.fillStyle = T.muted;
+        ctx.font = `500 ${isWide ? 26 : 28}px Inter, sans-serif`;
+        ctx.fillText(singleSub, W / 2, figY + 56, boxW - 64);
+      }
+    }
+    ctx.textAlign = 'left';
+
+    // Conclusion en italique serif sous le bloc de chiffres
+    if (slide.caption) {
+      const capTop = boxY + boxH + (isWide ? 48 : 68);
+      ctx.strokeStyle = T.accent;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(M, capTop - 24.5); ctx.lineTo(M + 56, capTop - 24.5); ctx.stroke();
+      ctx.fillStyle = T.ink;
+      ctx.font = `italic 400 ${isWide ? 32 : 36}px ${serifFont}`;
+      wrapText(ctx, slide.caption, boxW, 3).forEach((l, k) => ctx.fillText(l, M, capTop + 16 + k * (isWide ? 44 : 50), boxW));
+    }
+    return true;
+  }
+
   const isLongTitle = String(slide.title || '').trim().length > 60;
 
   if (isWide) {
