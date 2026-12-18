@@ -210,36 +210,33 @@ export function buildFreeVisualPrompt(rawPrompt, presetId = 'photo', variantIdx 
   return `${base}, ${preset.style}, ${angles[variantIdx % angles.length]}`.slice(0, 380);
 }
 
-/* 100% free AI image generation with NO API key (Pollinations Flux) */
+let lastPollinationsAt = 0;
+
+export function getPollinationsCooldownSec() {
+  const diff = Math.ceil((46000 - (Date.now() - lastPollinationsAt)) / 1000);
+  return diff > 0 ? diff : 0;
+}
+
+/* 100% free AI image generation with NO API key (Pollinations Flux — strictly 1 request / 45s to avoid rate-limit placeholder) */
 export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999), presetId = 'photo', variantIdx = 0) {
+  const wait = getPollinationsCooldownSec();
+  if (wait > 0) throw new Error(`Pollinations gratuit limite à 1 image toutes les 45 s (patientez ${wait} s, ou utilisez la photothèque gratuite / votre clé gratuite Gemini).`);
+  lastPollinationsAt = Date.now();
   const clean = buildFreeVisualPrompt(prompt, presetId, variantIdx);
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
   try {
     const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
-    if (!res.ok) throw new Error('Service image gratuit occupé (' + res.status + '). Réessayez.');
+    if (res.status === 429) throw new Error('Limite gratuite Pollinations atteinte (1 image / 45 s). Utilisez la photothèque gratuite ou votre clé Gemini.');
+    if (!res.ok) throw new Error('Service image gratuit occupé (' + res.status + '). Réessayez dans 45 s.');
     return await blobToDataUrl(await res.blob());
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('Délai dépassé sur le générateur gratuit.');
-    return url;
+    throw e;
   } finally {
     clearTimeout(timer);
   }
-}
-
-/* Build 4 instant preview URLs for a 2x2 free visual picker (no key required) */
-export function buildFreeVisualProposals(prompt, presetId = 'photo') {
-  const baseSeed = Math.floor(Math.random() * 800000) + 10000;
-  return [0, 1, 2, 3].map(idx => {
-    const clean = buildFreeVisualPrompt(prompt, presetId, idx);
-    const seed = baseSeed + idx * 7919;
-    return {
-      idx,
-      label: ['Éditorial', 'Lumière', 'Grand angle', 'Minimaliste'][idx],
-      url: `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`
-    };
-  });
 }
 
 /* 100% free commercial-use stock photo search with NO API key (Openverse photographs only) */
@@ -252,9 +249,40 @@ export async function searchOpenversePhotos(query) {
   return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
     thumb: r.thumbnail || r.url,
     url: r.url || r.thumbnail,
-    creator: r.creator || 'Auteur libre',
+    creator: r.creator || 'Openverse',
     license: (r.license || 'CC').toUpperCase()
   }));
+}
+
+/* 100% free Wikimedia Commons real-photo search (no API key, no 45s limit, CORS origin=*) */
+export async function searchWikimediaPhotos(query) {
+  const translated = frToEnVisualQuery(query || 'modern office workspace').slice(0, 120);
+  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(translated + ' filetype:bitmap')}&gsrlimit=12&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1080&format=json&origin=*`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Wikimedia Commons indisponible (' + res.status + ').');
+  const data = await res.json();
+  const pages = Object.values(data?.query?.pages || {});
+  return pages
+    .map(p => p.imageinfo?.[0])
+    .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 600 && (info.thumburl || info.url))
+    .map(info => ({
+      thumb: info.thumburl || info.url,
+      url: info.thumburl || info.url,
+      creator: 'Wikimedia Commons',
+      license: 'LIBRE'
+    }));
+}
+
+/* Combined instant free photo search (Openverse + Wikimedia Commons, zero bees, zero 45s limit) */
+export async function searchFreePhotosMulti(query) {
+  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(query), searchWikimediaPhotos(query)]);
+  const out = [];
+  if (ov.status === 'fulfilled') out.push(...ov.value);
+  if (wm.status === 'fulfilled') out.push(...wm.value);
+  if (!out.length) {
+    if (ov.status === 'rejected' && wm.status === 'rejected') throw ov.reason;
+  }
+  return out.slice(0, 12);
 }
 
 export async function urlToSafeDataUrl(url) {

@@ -1,7 +1,7 @@
 /* Studio Exécutif PWA — Main controller (Mobile + PC, 3 free Voice Modes, Gemini DA + Local Fallback). */
 
 import { isVoiceSupported, createDictation, speak, stopSpeaking, detectVoiceCommand } from './voice.js';
-import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, buildFreeVisualProposals, searchOpenversePhotos, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
+import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, searchFreePhotosMulti, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
 import { renderSlideToCanvas, THEMES, VISUAL_STYLES, SLIDE_KINDS } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
@@ -333,7 +333,7 @@ async function generateAllMissingImages() {
   const targets = state.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.image && !NON_IMAGE_KINDS.includes(s.kind));
   if (!targets.length) { setStatus('stage3-status', 'Toutes les images sont déjà prêtes !', 'ok'); return; }
   const useGemini = !!getGeminiKey();
-  const providerLabel = useGemini ? 'Gemini' : 'IA gratuite (sans clé)';
+  const providerLabel = useGemini ? 'Gemini' : 'Photothèque libre (sans clé)';
 
   state.generating = true;
   state.stopRequested = false;
@@ -345,13 +345,20 @@ async function generateAllMissingImages() {
     if (state.stopRequested) break;
     const prompt = (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
     s.imagePrompt = prompt;
-    $('gen-progress-text').textContent = `Génération ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
+    $('gen-progress-text').textContent = `Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
     $('gen-progress-fill').style.width = `${Math.round((done / targets.length) * 100)}%`;
     s.loading = true;
     state.active = i;
     await renderStudio(false);
     try {
-      s.image = useGemini ? await generateImageWithGemini(prompt) : await generateFreeImagePollinations(prompt, Math.floor(Math.random() * 999999), state.imagePreset, i);
+      if (useGemini) {
+        s.image = await generateImageWithGemini(prompt);
+      } else {
+        const q = (s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ');
+        const photos = await searchFreePhotosMulti(q);
+        if (!photos.length) throw new Error('Aucune photo libre trouvée pour cette slide.');
+        s.image = await urlToSafeDataUrl(photos[i % photos.length].url);
+      }
       s.loading = false;
       done++;
       await renderStudio(false);
@@ -632,20 +639,32 @@ async function runFreeAiImage() {
 
 $('btn-free-ai').addEventListener('click', runFreeAiImage);
 
-$('btn-free-4').addEventListener('click', () => {
+$('btn-free-4').addEventListener('click', async () => {
   const s = state.slides[state.active]; if (!s) return;
-  const prompt = $('edit-prompt').value.trim() || s.title || state.theme || 'modern office workspace';
-  s.imagePrompt = prompt;
-  const props = buildFreeVisualProposals(prompt, state.imagePreset);
-  $('ai-msg').textContent = '4 propositions gratuites en cours de rendu — cliquez sur celle qui correspond à votre besoin :';
+  const q = ($('edit-prompt').value.trim() || s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ').slice(0, 90);
+  $('btn-free-4').disabled = true;
+  $('ai-msg').textContent = 'Recherche de vraies photos libres (Openverse + Wikimedia)…';
   $('ai-msg').classList.remove('hidden');
-  $('ai-grid').innerHTML = props.map(p => `
-    <button type="button" class="ov-item" data-url="${escapeHtml(p.url)}" title="Appliquer la proposition ${escapeHtml(p.label)}">
-      <img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.label)}">
-      <span>${escapeHtml(p.label)}</span>
-    </button>
-  `).join('');
-  $('ai-grid').classList.remove('hidden');
+  $('ai-grid').classList.add('hidden');
+  try {
+    const items = await searchFreePhotosMulti(q);
+    if (!items.length) {
+      $('ai-msg').textContent = 'Aucune photo trouvée. Essayez un mot-clé court ci-dessous (ex. bureau, équipe, architecture).';
+      return;
+    }
+    $('ai-msg').textContent = `${items.length} photos libres trouvées — cliquez pour appliquer :`;
+    $('ai-grid').innerHTML = items.slice(0, 8).map(it => `
+      <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
+        <img src="${escapeHtml(it.thumb)}" alt="" loading="lazy">
+        <span>${escapeHtml(it.license)}</span>
+      </button>
+    `).join('');
+    $('ai-grid').classList.remove('hidden');
+  } catch (e) {
+    $('ai-msg').textContent = e.message;
+  } finally {
+    $('btn-free-4').disabled = false;
+  }
 });
 
 $('ai-grid').addEventListener('click', async e => {
@@ -685,7 +704,7 @@ $('btn-regen-one').addEventListener('click', async () => {
   }
 });
 
-// Free commercial stock photo search (Openverse)
+// Free commercial stock photo search (Openverse + Wikimedia Commons)
 async function runOpenverseSearch() {
   const s = state.slides[state.active];
   const q = $('ov-query').value.trim() || (s?.title || state.theme || 'modern workspace').replace(/\n/g, ' ');
@@ -695,7 +714,7 @@ async function runOpenverseSearch() {
   $('ov-msg').classList.remove('hidden');
   $('ov-grid').classList.add('hidden');
   try {
-    const items = await searchOpenversePhotos(q);
+    const items = await searchFreePhotosMulti(q);
     if (!items.length) {
       $('ov-msg').textContent = 'Aucune photo trouvée. Essayez un mot-clé plus simple (ex. office, robot, team).';
       return;
