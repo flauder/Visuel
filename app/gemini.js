@@ -177,25 +177,56 @@ export const IMAGE_PRESETS = [
 ];
 
 const FR_EN_VISUAL = [
-  [/\bagent\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'artificial intelligence automation'],
-  [/\bdirigeants?\b|\bpdg\b|\bdécideurs?\b/gi, 'business executive leadership'],
-  [/\bréunion\b|\béquipe\b|\bcollaborateurs?\b/gi, 'modern business team meeting'],
-  [/\bbureau\b|\btravail\b/gi, 'modern minimalist office desk'],
-  [/\bstratégie\b|\bcroissance\b|\bperformance\b/gi, 'business strategy architecture growth'],
-  [/\bclient[es]?\b|\bprospects?\b/gi, 'client consultation modern office'],
-  [/\be-?mails?\b|\bmails?\b|\bmessages?\b/gi, 'laptop workspace inbox productivity'],
-  [/\btemps\b|\bchronomètre\b|\bminutes?\b/gi, 'minimalist watch stopwatch time'],
-  [/\btechnologie\b|\bdigital\b|\bnumérique\b/gi, 'clean modern technology workspace'],
-  [/\bfinance\b|\bbudget\b|\bcoût\b/gi, 'minimalist finance executive desk'],
-  [/\binnovation\b|\bfutur\b/gi, 'futuristic clean architecture light'],
-  [/\bformation\b|\bprésentation\b|\bconférence\b/gi, 'keynote speaker modern auditorium'],
-  [/\brobot\b/gi, 'minimalist modern robot design']
+  [/\bagent\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'technology'],
+  [/\bchatbot\b|\brobot\b|\bautomatis\w*\b/gi, 'robot technology'],
+  [/\bdirigeants?\b|\bpdg\b|\bdécideurs?\b|\bmanager\w*\b/gi, 'business executive'],
+  [/\bréunion\b|\béquipe\b|\bcollaborateurs?\b|\bhumain\w*\b/gi, 'team meeting'],
+  [/\bbureau\b|\btravail\b|\bposte\b/gi, 'office desk'],
+  [/\bstratégie\b|\bcroissance\b|\bperformance\b|\bobjectif\w*\b/gi, 'strategy architecture'],
+  [/\bchemin\b|\bparcours\b|\bétape\w*\b/gi, 'pathway modern'],
+  [/\bclient[es]?\b|\bprospects?\b|\bvente\w*\b/gi, 'business meeting'],
+  [/\be-?mails?\b|\bmails?\b|\bmessages?\b|\bcommentaire\w*\b/gi, 'laptop workspace'],
+  [/\btemps\b|\bchronomètre\b|\bminutes?\b|\brapporte\b|\bgagn\w*\b/gi, 'watch time'],
+  [/\btechnologie\b|\bdigital\b|\bnumérique\b|\blogiciel\w*\b/gi, 'technology laptop'],
+  [/\bfinance\b|\bbudget\b|\bcoût\w*\b|\beuro\w*\b/gi, 'finance office'],
+  [/\binnovation\b|\bfutur\b|\bidée\w*\b/gi, 'modern architecture'],
+  [/\bformation\b|\bprésentation\b|\bconférence\b/gi, 'conference presentation'],
+  [/\bprojet\w*\b|\bplan\w*\b|\bstructure\w*\b/gi, 'notebook desk'],
+  [/\bjouer\b|\baction\b|\bdémarr\w*\b|\bcommenc\w*\b/gi, 'workspace coffee']
+];
+
+const STOP_WORDS = new Set([
+  'un','une','des','le','la','les','du','de','au','aux','et','ou','en','dans','sur','sous','pour','par','avec','sans',
+  'vous','nous','ils','elles','il','elle','on','qui','que','quoi','dont','est','sont','fait','faire','agit','répond',
+  'votre','vos','notre','nos','mon','ma','mes','son','sa','ses','ce','cet','cette','ces','tout','tous','toute','plus',
+  'pas','ne','se','sa','comment','fonctionne','fixez','choisit','vérifie','adapte','capot','ici','très','bien','être',
+  'the','and','for','with','from','that','this','your','our','are','was','has','have','can','not','but','you','all'
+]);
+
+const FALLBACK_QUERIES = [
+  'minimalist office desk',
+  'modern architecture light',
+  'business team meeting',
+  'laptop coffee workspace',
+  'modern glass building',
+  'minimalist notebook pen',
+  'conference room modern',
+  'clean technology desk'
 ];
 
 export function frToEnVisualQuery(raw) {
   let q = String(raw || '').trim();
   for (const [re, rep] of FR_EN_VISUAL) q = q.replace(re, rep);
   return q.replace(/\s+/g, ' ').trim();
+}
+
+export function extractVisualKeywords(raw) {
+  const translated = frToEnVisualQuery(raw)
+    .toLowerCase()
+    .replace(/[’'`".,;:!?()[\]{}«»—–\-\/\n\r]/g, ' ');
+  const words = translated.split(/\s+/).filter(w => w.length >= 3 && !STOP_WORDS.has(w));
+  const unique = [...new Set(words)];
+  return unique.slice(0, 2).join(' ');
 }
 
 export function buildFreeVisualPrompt(rawPrompt, presetId = 'photo', variantIdx = 0) {
@@ -241,8 +272,8 @@ export async function generateFreeImagePollinations(prompt, seed = Math.floor(Ma
 
 /* 100% free commercial-use stock photo search with NO API key (Openverse photographs only) */
 export async function searchOpenversePhotos(query) {
-  const translated = frToEnVisualQuery(query || 'modern office workspace').slice(0, 120);
-  const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(translated)}&page_size=12&license_type=commercial&category=photograph&mature=false`;
+  const q = String(query || 'office workspace').trim().slice(0, 80);
+  const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=12&license_type=commercial&category=photograph&mature=false`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
   const data = await res.json();
@@ -256,15 +287,15 @@ export async function searchOpenversePhotos(query) {
 
 /* 100% free Wikimedia Commons real-photo search (no API key, no 45s limit, CORS origin=*) */
 export async function searchWikimediaPhotos(query) {
-  const translated = frToEnVisualQuery(query || 'modern office workspace').slice(0, 120);
-  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(translated + ' filetype:bitmap')}&gsrlimit=12&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1080&format=json&origin=*`;
+  const q = String(query || 'office workspace').trim().slice(0, 80);
+  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=15&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1080&format=json&origin=*`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Wikimedia Commons indisponible (' + res.status + ').');
   const data = await res.json();
   const pages = Object.values(data?.query?.pages || {});
   return pages
     .map(p => p.imageinfo?.[0])
-    .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 600 && (info.thumburl || info.url))
+    .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
     .map(info => ({
       thumb: info.thumburl || info.url,
       url: info.thumburl || info.url,
@@ -273,16 +304,31 @@ export async function searchWikimediaPhotos(query) {
     }));
 }
 
-/* Combined instant free photo search (Openverse + Wikimedia Commons, zero bees, zero 45s limit) */
-export async function searchFreePhotosMulti(query) {
-  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(query), searchWikimediaPhotos(query)]);
+async function queryBothPhotoAPIs(q) {
+  const [ov, wm] = await Promise.allSettled([searchOpenversePhotos(q), searchWikimediaPhotos(q)]);
   const out = [];
   if (ov.status === 'fulfilled') out.push(...ov.value);
   if (wm.status === 'fulfilled') out.push(...wm.value);
-  if (!out.length) {
-    if (ov.status === 'rejected' && wm.status === 'rejected') throw ov.reason;
+  return { items: out, allFailed: ov.status === 'rejected' && wm.status === 'rejected', err: ov.reason || wm.reason };
+}
+
+/* Combined instant free photo search with smart 2-word extraction + guaranteed fallback */
+export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0) {
+  const kw = extractVisualKeywords(rawQuery);
+  const candidates = [];
+  if (kw) candidates.push(kw);
+  const firstWord = kw.split(' ')[0];
+  if (firstWord && firstWord !== kw) candidates.push(firstWord);
+  candidates.push(FALLBACK_QUERIES[Math.abs(fallbackIndex) % FALLBACK_QUERIES.length]);
+
+  let lastErr = null;
+  for (const q of candidates) {
+    const res = await queryBothPhotoAPIs(q);
+    if (res.items.length) return res.items.slice(0, 12);
+    if (res.allFailed) lastErr = res.err;
   }
-  return out.slice(0, 12);
+  if (lastErr) throw lastErr;
+  return [];
 }
 
 export async function urlToSafeDataUrl(url) {

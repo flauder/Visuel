@@ -355,7 +355,7 @@ async function generateAllMissingImages() {
         s.image = await generateImageWithGemini(prompt);
       } else {
         const q = (s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ');
-        const photos = await searchFreePhotosMulti(q);
+        const photos = await searchFreePhotosMulti(q, i);
         if (!photos.length) throw new Error('Aucune photo libre trouvée pour cette slide.');
         s.image = await urlToSafeDataUrl(photos[i % photos.length].url);
       }
