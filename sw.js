@@ -1,6 +1,15 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v5.1.1';
+const VERSION='studio-editorial-v4.0';
 const CORE=[
+ './index.html',
+ './manifest.webmanifest',
+ './app/styles.css',
+ './app/main.js',
+ './app/voice.js',
+ './app/gemini.js',
+ './app/renderer.js',
+ './app/coach.js',
+ './app/exports.js',
  './studio-guide.html',
  './studio-guide.css',
  './studio-aurora.css',
@@ -12,7 +21,7 @@ const CORE=[
  './studio-voice.js',
  './studio-cinema.js',
  './studio-mobile.js',
- './studio-quality.js?v=5.1','./studio-companion.js?v=5.1','./studio-companion.css?v=5.1',
+ './studio-quality.js','./studio-companion.js','./studio-companion.css',
  './studio-mobile.css',
  './studio-mobile.webmanifest',
  './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2',

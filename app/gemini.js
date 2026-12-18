@@ -158,6 +158,57 @@ export async function generateImageWithGemini(prompt) {
   return `data:${mime};base64,${imgPart.inlineData.data}`;
 }
 
+async function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Lecture image impossible'));
+    r.readAsDataURL(blob);
+  });
+}
+
+/* 100% free AI image generation with NO API key (Pollinations Flux) */
+export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999)) {
+  const clean = String(prompt || 'modern editorial workspace, natural light, 35mm photography').slice(0, 380);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
+  try {
+    const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+    if (!res.ok) throw new Error('Service image gratuit occupé (' + res.status + '). Réessayez.');
+    return await blobToDataUrl(await res.blob());
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Délai dépassé sur le générateur gratuit.');
+    return url;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* 100% free commercial-use stock photo search with NO API key (Openverse) */
+export async function searchOpenversePhotos(query) {
+  const q = String(query || 'modern office workspace').trim().slice(0, 120);
+  const res = await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=12&license_type=commercial`);
+  if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
+  const data = await res.json();
+  return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
+    thumb: r.thumbnail || r.url,
+    url: r.url || r.thumbnail,
+    creator: r.creator || 'Auteur libre',
+    license: (r.license || 'CC').toUpperCase()
+  }));
+}
+
+export async function urlToSafeDataUrl(url) {
+  try {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) return url;
+    return await blobToDataUrl(await res.blob());
+  } catch {
+    return url;
+  }
+}
+
 /* 100% free local deterministic fallback when no Gemini API key is configured */
 export function generateLocalStoryboard({ idea, audience, pageCount, imageStyle }) {
   const raw = String(idea || '').trim();

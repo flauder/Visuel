@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FAF7F2">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://image.pollinations.ai https://api.openverse.org; img-src 'self' data: blob: https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
 <title>Studio Exécutif — Création &amp; Voix (Mobile &amp; PC)</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" type="image/png">
@@ -191,19 +191,51 @@
         </div>
 
         <div class="card">
+          <p class="field-label">Style &amp; Thème (toutes les pages)</p>
+          <div class="theme-row" id="theme-pills">
+            <button type="button" class="theme-btn" data-theme="ivory" aria-pressed="true"><span class="theme-dot sw-ivory"></span>Ivoire</button>
+            <button type="button" class="theme-btn" data-theme="pure" aria-pressed="false"><span class="theme-dot sw-pure"></span>Blanc</button>
+            <button type="button" class="theme-btn" data-theme="night" aria-pressed="false"><span class="theme-dot sw-night"></span>Nuit</button>
+            <button type="button" class="theme-btn" data-theme="terracotta" aria-pressed="false"><span class="theme-dot sw-terracotta"></span>Terracotta</button>
+            <button type="button" class="theme-btn" data-theme="forest" aria-pressed="false"><span class="theme-dot sw-forest"></span>Vert</button>
+            <button type="button" class="theme-btn" data-theme="bordeaux" aria-pressed="false"><span class="theme-dot sw-bordeaux"></span>Bordeaux</button>
+          </div>
+        </div>
+
+        <div class="card">
           <div class="row-between mb-12">
-            <strong class="card-title">Retoucher la page active</strong>
-            <select id="edit-kind" class="txt select-compact">
+            <strong class="card-title">Forme &amp; contenu de la page</strong>
+            <select id="edit-kind" class="txt select-compact" aria-label="Forme de la page">
               <option value="cover">Couverture (Glissez →)</option>
-              <option value="photo">Visuel + Conclusion</option>
-              <option value="metrics">Visuel + Chiffres clés</option>
+              <option value="photo">Visuel bord-à-bord</option>
+              <option value="photo-round">Carte arrondie</option>
+              <option value="split">Avant / Après</option>
+              <option value="metrics">Chiffres clés</option>
               <option value="cycle">Schéma Cycle</option>
+              <option value="timeline">Frise 1 → 4</option>
               <option value="pillars">4 Piliers pastel</option>
-              <option value="infographic">Infographie 4 colonnes</option>
-              <option value="closing">Clôture bleu nuit</option>
+              <option value="quote">Citation grand format</option>
+              <option value="infographic">Infographie 4 col.</option>
+              <option value="closing">Clôture &amp; CTA</option>
             </select>
           </div>
           <div class="stack-12">
+            <div>
+              <p class="field-label">Forme visuelle (1 clic)</p>
+              <div class="shape-pills" id="shape-pills">
+                <button type="button" class="shape-pill" data-kind="cover" aria-pressed="false">Couverture</button>
+                <button type="button" class="shape-pill" data-kind="photo" aria-pressed="false">Photo pleine</button>
+                <button type="button" class="shape-pill" data-kind="photo-round" aria-pressed="false">Carte arrondie</button>
+                <button type="button" class="shape-pill" data-kind="split" aria-pressed="false">Avant / Après</button>
+                <button type="button" class="shape-pill" data-kind="metrics" aria-pressed="false">Chiffres clés</button>
+                <button type="button" class="shape-pill" data-kind="cycle" aria-pressed="false">Cycle</button>
+                <button type="button" class="shape-pill" data-kind="timeline" aria-pressed="false">Frise 1→4</button>
+                <button type="button" class="shape-pill" data-kind="pillars" aria-pressed="false">4 Piliers</button>
+                <button type="button" class="shape-pill" data-kind="quote" aria-pressed="false">Citation</button>
+                <button type="button" class="shape-pill" data-kind="infographic" aria-pressed="false">Infographie</button>
+                <button type="button" class="shape-pill" data-kind="closing" aria-pressed="false">Clôture</button>
+              </div>
+            </div>
             <div>
               <label class="field-label" for="edit-title">Titre (2 lignes max)</label>
               <textarea id="edit-title" class="txt" rows="2"></textarea>
@@ -223,12 +255,23 @@
               </div>
             </div>
             <div>
-              <label class="field-label" for="edit-prompt">Prompt visuel Gemini</label>
-              <textarea id="edit-prompt" class="txt" rows="3"></textarea>
+              <label class="field-label" for="edit-prompt">Visuel IA gratuit (sans clé) ou Gemini</label>
+              <textarea id="edit-prompt" class="txt" rows="2" placeholder="Décrivez l’image souhaitée…"></textarea>
               <div class="btn-row mt-10">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-regen-one">✨ Générer cette image</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-upload-one">📷 Importer photo</button>
+                <button type="button" class="btn btn-blue btn-sm" id="btn-free-ai">⚡ Image IA gratuite</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-variant">↻ Variante</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-regen-one">✨ Gemini</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-upload-one">📷 Importer</button>
               </div>
+            </div>
+            <div class="ov-box">
+              <label class="field-label" for="ov-query">Photothèque libre gratuite (Openverse · sans clé)</label>
+              <div class="ov-search">
+                <input id="ov-query" class="txt" type="text" placeholder="Ex. bureau moderne, robot, équipe, architecture…">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ov-search">Chercher</button>
+              </div>
+              <p id="ov-msg" class="ov-msg hidden"></p>
+              <div id="ov-grid" class="ov-grid hidden"></div>
             </div>
           </div>
         </div>
