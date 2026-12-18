@@ -278,11 +278,34 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
 .shape-pill:hover{border-color:#B8C4E0;background:#fff}
 .shape-pill[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 
-/* 2x2 Free AI visual proposals grid */
-.ai-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.ai-grid .ov-item{aspect-ratio:3/2}
+/* 3 Full Visual Versions selector */
+.version-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ver-card{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:11px 8px;border-radius:14px;border:1.5px solid var(--line);
+  background:#FCFBF8;color:var(--ink);text-align:center;transition:.15s;
+}
+.ver-card:hover{border-color:#B8C4E0;background:#fff}
+.ver-card[aria-pressed="true"]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.ver-card strong{font-size:13px;font-weight:800}
+.ver-card small{font-size:11px;color:var(--muted);font-weight:600}
+.ver-card[aria-pressed="true"] small{color:var(--blue)}
+.ver-swatch{width:28px;height:12px;border-radius:999px;border:1px solid rgba(10,17,48,.18)}
 
-/* Free stock photo search (Openverse) */
+/* Collapsible advanced options */
+.adv-box{border-top:1px solid var(--line);padding-top:10px}
+.adv-box summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--muted);list-style:none}
+.adv-box summary::-webkit-details-marker{display:none}
+.adv-box[open] summary{color:var(--ink)}
+
+/* Per-slide missing-element coach box */
+.missing-box{
+  padding:12px 13px;border-radius:13px;
+  background:var(--ivory);border:1.5px dashed #C7D7FE;
+}
+.missing-box.complete{background:var(--ok-soft);border-color:#BBF7D0;border-style:solid}
+
+/* Free stock photo search (Openverse + Wikimedia) */
 .ov-box{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
 .ov-search{display:flex;gap:8px;margin-bottom:10px}
 .ov-search input{flex:1}

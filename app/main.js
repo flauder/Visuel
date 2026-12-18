@@ -84,11 +84,58 @@ function syncVStylePills() {
   });
 }
 
+const DESIGN_VERSIONS = {
+  A: { label: 'Version A · Exécutif clair',  themeId: 'ivory',      visualStyle: 'editorial', fontStyle: 'modern',    bgTexture: 'solid',    corners: 'balanced', titleAlign: 'left' },
+  B: { label: 'Version B · Impact sombre',   themeId: 'night',      visualStyle: 'neon',      fontStyle: 'impact',    bgTexture: 'halo',     corners: 'round',    titleAlign: 'left' },
+  C: { label: 'Version C · Magazine luxe',   themeId: 'terracotta', visualStyle: 'magazine',  fontStyle: 'editorial', bgTexture: 'grid',     corners: 'sharp',    titleAlign: 'left' }
+};
+
+function syncVersionCards() {
+  $('version-cards')?.querySelectorAll('.ver-card').forEach(b => {
+    const v = DESIGN_VERSIONS[b.dataset.ver];
+    const match = v && v.themeId === state.themeId && v.visualStyle === state.visualStyle && v.fontStyle === state.fontStyle;
+    b.setAttribute('aria-pressed', String(!!match));
+  });
+}
+
+function renderMissingBox(s) {
+  const box = $('missing-box');
+  const title = $('missing-title');
+  const actions = $('missing-actions');
+  if (!box || !actions || !s) return;
+  const missing = [];
+  if (!s.image && !NON_IMAGE_KINDS.includes(s.kind)) {
+    missing.push({ act: 'add-photo', label: '+ Choisir une photo (8 choix)' });
+    missing.push({ act: 'to-radar', label: '+ Mettre un Radar' });
+    missing.push({ act: 'to-bar', label: '+ Mettre un Graphique' });
+  }
+  if (!(s.caption || '').trim()) {
+    missing.push({ act: 'add-caption', label: '+ Ajouter une conclusion' });
+  }
+  if (!(s.leftCol || '').trim() && !(s.rightCol || '').trim() && !['closing', 'infographic', 'quote', 'pillars'].includes(s.kind)) {
+    missing.push({ act: 'add-kpis', label: '+ Ajouter 2 chiffres clés' });
+  }
+  if (missing.length) {
+    box.classList.remove('complete');
+    title.textContent = `💡 ${missing.length} élément${missing.length > 1 ? 's' : ''} à ajouter sur cette slide :`;
+    actions.innerHTML = missing.map(m => `<button type="button" class="shape-pill" data-missing="${m.act}">${escapeHtml(m.label)}</button>`).join('');
+  } else {
+    box.classList.add('complete');
+    title.textContent = '✓ Cette slide est complète — vous pouvez encore ajouter :';
+    actions.innerHTML = `
+      <button type="button" class="shape-pill" data-missing="add-photo">🔄 Changer la photo</button>
+      <button type="button" class="shape-pill" data-missing="to-radar">🕸 Passer en Radar</button>
+      <button type="button" class="shape-pill" data-missing="to-bar">📊 Passer en Barres</button>
+    `;
+  }
+}
+
 function syncDesignPills() {
   $('font-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === state.fontStyle)));
   $('texture-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.texture === state.bgTexture)));
   $('corner-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.corner === state.corners)));
   $('align-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === state.titleAlign)));
+  syncVersionCards();
 }
 
 function syncPresetPills() {
@@ -352,6 +399,7 @@ async function renderStudio(rebuildThumbs = false) {
   $('edit-left').value = s.leftCol || '';
   $('edit-right').value = s.rightCol || '';
   $('edit-prompt').value = s.imagePrompt || '';
+  renderMissingBox(s);
 
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
   if (rebuildThumbs || $('thumbs').children.length !== state.slides.length) renderThumbs();
@@ -641,9 +689,65 @@ $('shape-pills').addEventListener('click', async e => {
   $('edit-kind').value = s.kind;
   syncShapePills(s.kind);
   toggleChartEditorForSlide(s);
+  renderMissingBox(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
   updateSingleThumb(state.active);
   saveLocal();
+});
+
+// 3 complete 1-click Visual Versions (A / B / C)
+$('version-cards')?.addEventListener('click', async e => {
+  const b = e.target.closest('.ver-card');
+  const v = b && DESIGN_VERSIONS[b.dataset.ver];
+  if (!v) return;
+  state.themeId = v.themeId;
+  state.visualStyle = v.visualStyle;
+  state.fontStyle = v.fontStyle;
+  state.bgTexture = v.bgTexture;
+  state.corners = v.corners;
+  state.titleAlign = v.titleAlign;
+  syncThemePills();
+  syncVStylePills();
+  syncDesignPills();
+  saveLocal(true);
+  await renderStudio(true);
+  setStatus('stage3-status', `${v.label} appliquée sur tout le support !`, 'ok');
+});
+
+// Per-slide missing-element 1-click actions
+$('missing-actions')?.addEventListener('click', async e => {
+  const b = e.target.closest('[data-missing]');
+  const s = state.slides[state.active];
+  if (!b || !s) return;
+  const act = b.dataset.missing;
+  if (act === 'add-photo') {
+    if (NON_IMAGE_KINDS.includes(s.kind)) { s.kind = 'photo-round'; $('edit-kind').value = s.kind; syncShapePills(s.kind); toggleChartEditorForSlide(s); }
+    $('ov-query').value = (s.title || state.theme || 'modern workspace').replace(/\n/g, ' ').slice(0, 60);
+    runOpenverseSearch(true);
+    $('ov-query').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  if (act === 'to-radar' || act === 'to-bar') {
+    s.kind = act === 'to-radar' ? 'radar' : 'bar';
+    if (!s.chartData) s.chartData = getDefaultChartData(s.kind);
+    $('edit-kind').value = s.kind;
+    syncShapePills(s.kind);
+    toggleChartEditorForSlide(s);
+  } else if (act === 'add-caption') {
+    s.caption = 'Point clé à retenir pour passer à l’action dès aujourd’hui.';
+    $('edit-caption').value = s.caption;
+    $('edit-caption').focus();
+  } else if (act === 'add-kpis') {
+    s.leftCol = '45 min | Avant';
+    s.rightCol = '15 min | Après';
+    $('edit-left').value = s.leftCol;
+    $('edit-right').value = s.rightCol;
+    if (s.kind === 'photo') { s.kind = 'metrics'; $('edit-kind').value = 'metrics'; syncShapePills('metrics'); }
+  }
+  renderMissingBox(s);
+  await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+  updateSingleThumb(state.active);
+  saveLocal(true);
 });
 
 let editRaf = 0;
@@ -660,6 +764,7 @@ let editRaf = 0;
     s.rightCol = $('edit-right').value;
     s.imagePrompt = $('edit-prompt').value;
     if (CHART_KINDS.includes(s.kind) && $('edit-chart')) s.chartData = $('edit-chart').value;
+    renderMissingBox(s);
     cancelAnimationFrame(editRaf);
     editRaf = requestAnimationFrame(async () => {
       await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
@@ -685,7 +790,7 @@ async function runFreeAiImage() {
     await renderStudio(false);
     await updateSingleThumb(state.active);
     saveLocal(true);
-    setStatus('stage3-status', 'Visuel IA gratuit généré ! Essayez « ⚡ 4 propositions gratuites » pour choisir parmi 4 cadrages.', 'ok');
+    setStatus('stage3-status', 'Visuel IA gratuit généré !', 'ok');
   } catch (e) {
     s.loading = false;
     await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
@@ -697,46 +802,7 @@ async function runFreeAiImage() {
 }
 
 $('btn-free-ai').addEventListener('click', runFreeAiImage);
-
-$('btn-free-4').addEventListener('click', async () => {
-  const s = state.slides[state.active]; if (!s) return;
-  const q = ($('edit-prompt').value.trim() || s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ').slice(0, 90);
-  $('btn-free-4').disabled = true;
-  $('ai-msg').textContent = 'Recherche de vraies photos libres (Openverse + Wikimedia)…';
-  $('ai-msg').classList.remove('hidden');
-  $('ai-grid').classList.add('hidden');
-  try {
-    const items = await searchFreePhotosMulti(q);
-    if (!items.length) {
-      $('ai-msg').textContent = 'Aucune photo trouvée. Essayez un mot-clé court ci-dessous (ex. bureau, équipe, architecture).';
-      return;
-    }
-    $('ai-msg').textContent = `${items.length} photos libres trouvées — cliquez pour appliquer :`;
-    $('ai-grid').innerHTML = items.slice(0, 8).map(it => `
-      <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
-        <img src="${escapeHtml(it.thumb)}" alt="" loading="lazy">
-        <span>${escapeHtml(it.license)}</span>
-      </button>
-    `).join('');
-    $('ai-grid').classList.remove('hidden');
-  } catch (e) {
-    $('ai-msg').textContent = e.message;
-  } finally {
-    $('btn-free-4').disabled = false;
-  }
-});
-
-$('ai-grid').addEventListener('click', async e => {
-  const btn = e.target.closest('.ov-item');
-  const s = state.slides[state.active];
-  if (!btn || !s) return;
-  setStatus('stage3-status', 'Application de votre choix sur la page…');
-  s.image = await urlToSafeDataUrl(btn.dataset.url);
-  await renderStudio(false);
-  await updateSingleThumb(state.active);
-  saveLocal(true);
-  setStatus('stage3-status', 'Visuel sélectionné appliqué !', 'ok');
-});
+$('btn-free-4').addEventListener('click', () => runOpenverseSearch(true));
 
 $('btn-regen-one').addEventListener('click', async () => {
   const s = state.slides[state.active]; if (!s) return;
@@ -764,21 +830,23 @@ $('btn-regen-one').addEventListener('click', async () => {
 });
 
 // Free commercial stock photo search (Openverse + Wikimedia Commons)
-async function runOpenverseSearch() {
+async function runOpenverseSearch(fromSlide = false) {
   const s = state.slides[state.active];
-  const q = $('ov-query').value.trim() || (s?.title || state.theme || 'modern workspace').replace(/\n/g, ' ');
+  const slideQ = (s?.title || state.theme || 'modern workspace').replace(/\n/g, ' ').slice(0, 60);
+  const q = fromSlide ? slideQ : ($('ov-query').value.trim() || slideQ);
   $('ov-query').value = q;
   $('btn-ov-search').disabled = true;
-  $('ov-msg').textContent = 'Recherche de photos libres gratuites…';
+  $('btn-free-4').disabled = true;
+  $('ov-msg').textContent = 'Recherche de plusieurs choix de photos gratuites…';
   $('ov-msg').classList.remove('hidden');
   $('ov-grid').classList.add('hidden');
   try {
-    const items = await searchFreePhotosMulti(q);
+    const items = await searchFreePhotosMulti(q, state.active);
     if (!items.length) {
-      $('ov-msg').textContent = 'Aucune photo trouvée. Essayez un mot-clé plus simple (ex. office, robot, team).';
+      $('ov-msg').textContent = 'Aucune photo trouvée. Essayez un mot-clé simple (ex. bureau, équipe, robot).';
       return;
     }
-    $('ov-msg').classList.add('hidden');
+    $('ov-msg').textContent = `${items.length} choix gratuits pour cette slide — cliquez sur celui que vous préférez :`;
     $('ov-grid').innerHTML = items.map(it => `
       <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
         <img src="${escapeHtml(it.thumb)}" alt="" loading="lazy">
@@ -790,10 +858,11 @@ async function runOpenverseSearch() {
     $('ov-msg').textContent = e.message;
   } finally {
     $('btn-ov-search').disabled = false;
+    $('btn-free-4').disabled = false;
   }
 }
 
-$('btn-ov-search').addEventListener('click', runOpenverseSearch);
+$('btn-ov-search').addEventListener('click', () => runOpenverseSearch(false));
 $('ov-query').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runOpenverseSearch(); } });
 $('ov-grid').addEventListener('click', async e => {
   const btn = e.target.closest('.ov-item');
