@@ -1,0 +1,10 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const Q=require('./studio-quality.js');
+const text=(extra={})=>({id:'t',type:'text',x:10,y:10,w:100,h:50,size:20,weight:400,fill:'#777777',text:'Bonjour',...extra});
+const page=(objects)=>({w:300,h:200,bg:'#ffffff',objects});
+test('contrast uses relative luminance',()=>{assert.equal(Q.contrast('#000000','#ffffff'),21);assert.equal(Q.contrast('bad','#ffffff'),null)});
+test('detects contrast and rotated bounds',()=>{const r=Q.inspect([page([text({x:0,y:0,rotation:45})])]);assert(r.some(x=>x.code==='bounds'));assert(r.some(x=>x.code==='contrast'))});
+test('safe fixes preserve originals and locks',()=>{const p=[page([text(),text({id:'locked',locked:true})])];const r=Q.safeFix(p,Q.inspect(p));assert.equal(r.count,1);assert.equal(p[0].objects[0].fill,'#777777');assert.equal(r.pages[0].objects[0].fill,'#000000');assert.equal(r.pages[0].objects[1].fill,'#777777')});
+test('text fit uses supplied measurement',()=>{const p=[page([text({size:30})])],measure=o=>({width:o.size*5,height:o.size*2});const r=Q.safeFix(p,Q.inspect(p,measure),measure);assert.equal(r.pages[0].objects[0].size,20)});
+test('commands have a restricted vocabulary',()=>{assert.deepEqual(Q.command('fond #101820'),{type:'background',value:'#101820'});assert.deepEqual(Q.command('agrandir le titre'),{type:'titleSize',value:1.15});assert.equal(Q.command('efface tout'),null)});
