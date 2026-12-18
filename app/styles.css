@@ -371,10 +371,26 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
   *{animation:none!important;transition:none!important}
 }
 
-/* Demos runner page (demos.html) */
-.demo-check-label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
-.demo-table-wrap{overflow-x:auto}
-.demo-table{width:100%;border-collapse:collapse;font-size:12.5px}
-.demo-table th,.demo-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
-.demo-table th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.demo-sheet-img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}
+/* Demos preview page (demos.html) */
+.demo-hero{display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+.demo-cta-big{width:100%;max-width:360px;min-height:56px;font-size:17px;font-weight:800;letter-spacing:-.01em}
+.demo-project-card{display:flex;flex-direction:column;gap:12px;padding:18px}
+.demo-project-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.demo-project-head h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
+.demo-sheet-img{width:100%;height:auto;border:1px solid var(--line);display:block;background:#0b0b0a}
+.demo-slide-log{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45;color:var(--muted)}
+.demo-slide-log li{padding:4px 0;border-bottom:1px solid var(--line)}
+.demo-slide-log li:last-child{border-bottom:0}
+.demo-footer{margin-top:28px;padding:18px 4px 32px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px;color:var(--muted);font-size:12.5px}
+.demo-footer-title{margin:0;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:11px;color:var(--muted)}
+.demo-footer-links{display:flex;flex-wrap:wrap;gap:12px}
+.demo-pdf-list{display:flex;flex-direction:column;gap:6px}
+.demo-pdf-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 0;border-bottom:1px dashed var(--line)}
+.demo-pdf-actions{display:flex;gap:10px}
+.demo-link-btn{background:none;border:0;padding:0;color:var(--muted);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.demo-link-btn:hover{color:var(--ink)}
+@media(max-width:640px){
+  .demo-project-card{padding:12px}
+  .demo-cta-big{max-width:none}
+}
+

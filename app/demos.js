@@ -1,6 +1,6 @@
 /* Real browser runner for the 10 Section 11 demonstrations.
- * Uses the REAL pipeline: semantic -> narrative -> creative -> layout -> visual -> renderSlideToCanvas -> exportPdf,
- * plus 3-proposals-side-by-side PNG contact sheets and RAPPORT-10-DEMONSTRATIONS.md.
+ * Single big button "Voir les démos", large mobile-readable contact sheets directly in page,
+ * plain-text per-slide photo summary, zero auto-download, discreet PDF/report links at bottom.
  */
 
 import { getGeminiKey, generateLocalStoryboard, searchOpenversePhotos, searchWikimediaPhotos, urlToSafeDataUrl, generateImageWithGemini, verifyImageWithGemini } from './gemini.js';
@@ -83,8 +83,9 @@ function setDemoStatus(msg, type = '') {
 
 function setProgress(pct, text) {
   $('demo-progress-wrap').classList.remove('hidden');
-  $('demo-progress-fill').style.width = `${Math.max(0, Math.min(100, Math.round(pct)))}%`;
-  $('demo-progress-pct').textContent = `${Math.max(0, Math.min(100, Math.round(pct)))} %`;
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  $('demo-progress-fill').style.width = `${clamped}%`;
+  $('demo-progress-pct').textContent = `${clamped} %`;
   $('demo-progress-text').textContent = text;
 }
 
@@ -136,10 +137,9 @@ async function resolveSlideImageReal(slide, layout, useGemini, signal) {
         textHash: hashSlideText(slide),
         chosenBy: 'auto'
       };
-      return { status: 'photo', query: prompt.slice(0, 70), score, bestScore: score, creator: 'Gemini', license: 'IA' };
+      return { status: 'photo', title: prompt.slice(0, 60), query: prompt.slice(0, 70), score, bestScore: score, creator: 'Gemini', license: 'IA' };
     } catch (e) {
       if (e.name === 'AbortError') throw e;
-      // Fallback transparently to Openverse/Wikimedia
     }
   }
 
@@ -157,7 +157,7 @@ async function resolveSlideImageReal(slide, layout, useGemini, signal) {
   ];
 
   if (!candidates.length) {
-    return { status: 'concept-c', query, bestScore: 0, reason: 'Aucun candidat retourné par Openverse/Wikimedia' };
+    return { status: 'concept-c', query, bestScore: 0, reason: 'Aucun candidat trouvé' };
   }
 
   const ranked = rankImageCandidates(candidates, activeC, slide.analysis || {}, layout);
@@ -180,6 +180,7 @@ async function resolveSlideImageReal(slide, layout, useGemini, signal) {
     };
     return {
       status: 'photo',
+      title: String(cand.title || query).slice(0, 64),
       query,
       score: cand.score,
       bestScore,
@@ -193,24 +194,23 @@ async function resolveSlideImageReal(slide, layout, useGemini, signal) {
     query,
     bestScore,
     reason: bestScore < RELEVANCE_THRESHOLD
-      ? `Meilleur score (${bestScore}) < seuil (${RELEVANCE_THRESHOLD})`
-      : 'CORS/téléchargement refusé sur les 3 meilleurs candidats'
+      ? `meilleur score ${bestScore} < ${RELEVANCE_THRESHOLD}`
+      : 'téléchargement refusé'
   };
 }
 
 /**
- * Render a single PNG contact sheet showing EVERY slide of the project with its 3 proposals (A, B, C) side by side,
- * rendered by the REAL renderSlideToCanvas engine.
+ * Render a high-resolution PNG contact sheet showing EVERY slide with its 3 proposals (A, B, C) side by side.
  */
 async function buildProposalsSheetBlob(spec, slides) {
-  const thumbScale = 0.28; // 1080*0.28 = 302px wide, 1350*0.28 = 378px tall
+  const thumbScale = 0.36; // 389x486 per slide -> crisp & readable on phone and desktop
   const tw = Math.round(1080 * thumbScale);
   const th = Math.round(1350 * thumbScale);
   const pad = 28;
-  const colGap = 22;
-  const headerH = 84;
+  const colGap = 20;
+  const headerH = 74;
   const rowHeadH = 38;
-  const rowH = rowHeadH + th + 28;
+  const rowH = rowHeadH + th + 32;
   const totalW = pad * 2 + tw * 3 + colGap * 2;
   const totalH = headerH + slides.length * rowH + pad;
 
@@ -221,13 +221,9 @@ async function buildProposalsSheetBlob(spec, slides) {
   ctx.fillStyle = '#0b0b0a';
   ctx.fillRect(0, 0, totalW, totalH);
 
-  // Sheet header
   ctx.fillStyle = '#ece8e1';
-  ctx.font = '600 24px Inter, sans-serif';
-  ctx.fillText(`${spec.n}. ${spec.title} (${spec.audience}) — Planche des 3 propositions`, pad, 40, totalW - pad * 2);
-  ctx.fillStyle = '#86827b';
-  ctx.font = '500 14px Inter, sans-serif';
-  ctx.fillText('Chaque ligne montre les concepts A (Métaphore), B (Situation réelle) et C (Typo / Pédagogie) rendus par le moteur réel.', pad, 64, totalW - pad * 2);
+  ctx.font = '600 26px Inter, sans-serif';
+  ctx.fillText(`${spec.n}. ${spec.title} (${spec.audience})`, pad, 46, totalW - pad * 2);
 
   const tmp = document.createElement('canvas');
   const baseMeta = { ...makeMeta(spec, '4:5'), scale: thumbScale };
@@ -242,10 +238,12 @@ async function buildProposalsSheetBlob(spec, slides) {
     ctx.beginPath(); ctx.moveTo(pad, ry - 6); ctx.lineTo(totalW - pad, ry - 6); ctx.stroke();
 
     ctx.fillStyle = '#b9a27a';
-    ctx.font = '700 14px Inter, sans-serif';
-    ctx.fillText(`PAGE ${i + 1} · ${String(s.title || '').replace(/\n/g, ' ').slice(0, 72)}`, pad, ry + 18, totalW - pad * 2);
+    ctx.font = '700 16px Inter, sans-serif';
+    ctx.fillText(`PAGE ${i + 1} · ${String(s.title || '').replace(/\n/g, ' ').slice(0, 74)}`, pad, ry + 18, totalW - pad * 2);
 
-    const concepts = Array.isArray(s.concepts) && s.concepts.length === 3 ? s.concepts : [{ id: 'A', approach: 'A', family: 'Photographie immersive' }, { id: 'B', approach: 'B', family: 'Image et texte côte à côte' }, { id: 'C', approach: 'C', family: 'Typographie monumentale' }];
+    const concepts = Array.isArray(s.concepts) && s.concepts.length === 3
+      ? s.concepts
+      : [{ id: 'A', family: 'Photographie immersive' }, { id: 'B', family: 'Image et texte côte à côte' }, { id: 'C', family: 'Typographie monumentale' }];
 
     for (let ci = 0; ci < 3; ci++) {
       const c = concepts[ci];
@@ -259,15 +257,14 @@ async function buildProposalsSheetBlob(spec, slides) {
       await renderSlideToCanvas(tmp, variantSlide, i, slides.length, baseMeta);
       ctx.drawImage(tmp, cx, cy, tw, th);
 
-      // Highlight chosen concept in champagne accent
       ctx.strokeStyle = ci === chosenIdx ? '#b9a27a' : '#2b2a27';
       ctx.lineWidth = ci === chosenIdx ? 3 : 1;
       ctx.strokeRect(cx + 0.5, cy + 0.5, tw - 1, th - 1);
 
       ctx.fillStyle = ci === chosenIdx ? '#b9a27a' : '#b9b5ae';
-      ctx.font = '600 12px Inter, sans-serif';
+      ctx.font = '600 14px Inter, sans-serif';
       const label = `${c.id || String.fromCharCode(65 + ci)} · ${c.family}${ci === chosenIdx ? ' ★' : ''}`;
-      ctx.fillText(label, cx, cy + th + 17, tw);
+      ctx.fillText(label, cx, cy + th + 20, tw);
     }
   }
   tmp.width = 0; tmp.height = 0;
@@ -281,34 +278,27 @@ async function buildProposalsSheetBlob(spec, slides) {
   });
 }
 
-/* Init Lot 1 reference table & Gemini badge */
+function formatSlidePhotoLine(slide, pl, idx) {
+  const chosen = slide.concepts?.[slide.conceptChosen?.index ?? 0];
+  const fam = chosen?.family || slide.kind;
+  if (pl?.status === 'photo') {
+    return `Slide ${idx + 1} · Photo retenue : « ${pl.title || pl.query} » — score ${pl.score} (${pl.creator}, ${pl.license})`;
+  }
+  if (pl?.status === 'concept-c') {
+    return `Slide ${idx + 1} · aucune photo assez fidèle (meilleur score : ${pl.bestScore}) — ${fam}`;
+  }
+  return `Slide ${idx + 1} · ${fam} (sans photo)`;
+}
+
 async function initPage() {
   await Promise.all([preloadLexicon(), preloadMetaphors()]);
   const hasKey = !!getGeminiKey();
   $('demo-key-dot').classList.toggle('ok', hasKey);
-  $('demo-key-label').textContent = hasKey ? 'Clé Gemini détectée' : 'Mode sans clé (Openverse + Wikimedia)';
-  $('wrap-use-gemini').classList.toggle('hidden', !hasKey);
-
-  $('lot1-tbody').innerHTML = LOT1_REF_PHRASES.map(([phrase, expected]) => {
-    const a = analyzeSlide({ title: phrase }, { index: 2, total: 7, audience: 'Dirigeants', objective: 'expliquer' });
-    const ok = a.intent === expected;
-    return `<tr>
-      <td>${escapeHtml(phrase)}</td>
-      <td>${escapeHtml(expected)}</td>
-      <td>${ok ? '✓' : '✗'} ${escapeHtml(a.intent)}</td>
-      <td>${escapeHtml(a.rule)} (${a.confidence})</td>
-      <td>${escapeHtml(a.recommendedFamily)}</td>
-    </tr>`;
-  }).join('');
+  $('demo-key-label').textContent = hasKey ? 'Gemini + photos libres' : 'Photos libres';
 }
 
 let running = false;
-let runAbort = null;
 let latestReportMd = '';
-
-$('btn-stop-demos').addEventListener('click', () => {
-  runAbort?.abort();
-});
 
 $('btn-dl-report').addEventListener('click', () => {
   if (!latestReportMd) return;
@@ -318,15 +308,14 @@ $('btn-dl-report').addEventListener('click', () => {
 $('btn-run-demos').addEventListener('click', async () => {
   if (running) return;
   running = true;
-  runAbort = new AbortController();
-  const useGemini = $('chk-use-gemini').checked && !!getGeminiKey();
-  const autoDl = $('chk-auto-dl').checked;
+  const useGemini = !!getGeminiKey();
 
   $('btn-run-demos').disabled = true;
-  $('btn-stop-demos').classList.remove('hidden');
-  $('btn-dl-report').classList.add('hidden');
+  $('btn-run-demos').textContent = 'Génération en cours…';
   $('demos-results').innerHTML = '';
-  setDemoStatus('Initialisation du moteur réel (lexique + métaphores)…');
+  $('demos-pdf-links').innerHTML = '';
+  $('demos-downloads').classList.add('hidden');
+  setDemoStatus('Chargement des 10 démonstrations…');
 
   await Promise.all([preloadLexicon(), preloadMetaphors()]);
 
@@ -343,10 +332,9 @@ $('btn-run-demos').addEventListener('click', async () => {
 
   try {
     for (let idx = 0; idx < DEMO_SPECS.length; idx++) {
-      if (runAbort.signal.aborted) break;
       const spec = DEMO_SPECS[idx];
       const basePct = (idx / DEMO_SPECS.length) * 100;
-      setProgress(basePct, `Projet ${spec.n} / 10 : ${spec.title} (${spec.audience})…`);
+      setProgress(basePct, `Projet ${spec.n} / 10 : ${spec.title}…`);
 
       const ctx = { theme: spec.title, audience: spec.audience, objective: 'expliquer', tone: 'sobre' };
       const slides = spec.customSlides
@@ -355,11 +343,10 @@ $('btn-run-demos').addEventListener('click', async () => {
 
       const photoLogs = [];
       for (let si = 0; si < slides.length; si++) {
-        if (runAbort.signal.aborted) break;
         const s = slides[si];
-        setProgress(basePct + ((si + 0.5) / slides.length) * 7, `Projet ${spec.n}/10 · Slide ${si + 1}/${slides.length} : recherche image…`);
+        setProgress(basePct + ((si + 0.5) / slides.length) * 7, `Projet ${spec.n}/10 · Slide ${si + 1}/${slides.length}…`);
         const layout = computeSlideLayout(s, '4:5', 'executif');
-        const res = await resolveSlideImageReal(s, layout, useGemini, runAbort.signal);
+        const res = await resolveSlideImageReal(s, layout, useGemini);
         if (res.status === 'concept-c' && s.kind !== 'metrics') {
           s.kind = 'typo';
           if (s.concepts?.[2]) {
@@ -369,83 +356,70 @@ $('btn-run-demos').addEventListener('click', async () => {
         }
         photoLogs.push(res);
       }
-      if (runAbort.signal.aborted) break;
 
-      // Build 3-proposals PNG contact sheet via real renderSlideToCanvas
-      setProgress(basePct + 7.5, `Projet ${spec.n}/10 : rendu planche 3 propositions PNG…`);
+      setProgress(basePct + 8.5, `Projet ${spec.n}/10 : rendu de la planche…`);
       const sheetBlob = await buildProposalsSheetBlob(spec, slides);
       const sheetName = `${spec.slug}-planches-3-propositions.png`;
       const sheetUrl = URL.createObjectURL(sheetBlob);
 
-      // Export real 4:5 and 16:9 PDFs via real exportPdf
-      if (autoDl) {
-        setProgress(basePct + 8.5, `Projet ${spec.n}/10 : export PDF 4:5 et 16:9…`);
-        await exportPdf(slides, makeMeta(spec, '4:5'), `${spec.slug}-4x5.pdf`);
-        await exportPdf(slides, makeMeta(spec, '16:9'), `${spec.slug}-16x9.pdf`);
-        downloadBlob(sheetBlob, sheetName);
-      }
-
       // Append to Markdown report
       md += `## ${spec.n}. ${spec.title} (${spec.audience} · ${slides.length} page${slides.length > 1 ? 's' : ''})\n`;
-      md += `- Fichiers : \`demos/${spec.slug}-4x5.pdf\`, \`demos/${spec.slug}-16x9.pdf\`, \`demos/${sheetName}\`\n`;
       slides.forEach((s, si) => {
         const chosen = s.concepts?.[s.conceptChosen?.index ?? 0];
         const pl = photoLogs[si];
         md += `- **Page ${si + 1}** (\`${s.kind}\`, rôle \`${s.narrativeRole}\`) — *${s.title.replace(/\n/g, ' ')}*\n`;
         md += `  - **Concept retenu** : **${chosen?.id || 'A'}** (${chosen?.approach} · ${chosen?.family})\n`;
-        md += `  - **3 concepts** : A = ${s.concepts?.[0]?.title} (${s.concepts?.[0]?.family}) | B = ${s.concepts?.[1]?.title} (${s.concepts?.[1]?.family}) | C = ${s.concepts?.[2]?.title} (${s.concepts?.[2]?.family})\n`;
         if (pl?.status === 'photo') {
           md += `  - **Photo** : requête \`${pl.query}\` · score **${pl.score}** · auteur : ${pl.creator} · licence : ${pl.license}\n`;
         } else if (pl?.status === 'concept-c') {
-          md += `  - **Bascule Concept C (sans photo)** : requête \`${pl.query}\` · meilleur score trouvé : **${pl.bestScore}** (${pl.reason})\n`;
+          md += `  - **Aucune photo assez fidèle** : requête \`${pl.query}\` · meilleur score : **${pl.bestScore}** (${pl.reason})\n`;
         }
-        md += `  - **Why** : ${s.why}\n`;
       });
       md += `\n`;
 
-      // Render project card in live results UI with individual download buttons
-      const card = document.createElement('div');
-      card.className = 'card stack-12';
-      const photosOk = photoLogs.filter(p => p.status === 'photo').length;
-      const fallbacks = photoLogs.filter(p => p.status === 'concept-c').length;
+      // Display large contact sheet + plain-text per-slide summary directly in page (NO auto-download)
+      const card = document.createElement('article');
+      card.className = 'card demo-project-card';
+      const linesHtml = slides.map((s, si) => `<li>${escapeHtml(formatSlidePhotoLine(s, photoLogs[si], si))}</li>`).join('');
       card.innerHTML = `
-        <div class="row-between">
-          <div>
-            <strong>${spec.n}. ${escapeHtml(spec.title)}</strong>
-            <p class="p-muted">${escapeHtml(spec.audience)} · ${slides.length} page(s) · ${photosOk} photo(s) · ${fallbacks} bascule(s) Concept C</p>
-          </div>
-          <div class="row-wrap">
-            <button type="button" class="btn btn-blue btn-sm dl-45">PDF 4:5</button>
-            <button type="button" class="btn btn-primary btn-sm dl-169">PDF 16:9</button>
-            <button type="button" class="btn btn-ghost btn-sm dl-sheet">Planche 3 propositions PNG</button>
-          </div>
-        </div>
-        <img class="demo-sheet-img" src="${sheetUrl}" alt="Planche 3 propositions ${escapeHtml(spec.title)}">
+        <header class="demo-project-head">
+          <h2>${spec.n}. ${escapeHtml(spec.title)}</h2>
+          <span class="meta-count">${escapeHtml(spec.audience)} · ${slides.length} slide${slides.length > 1 ? 's' : ''}</span>
+        </header>
+        <img class="demo-sheet-img" src="${sheetUrl}" alt="Planche ${spec.n} — ${escapeHtml(spec.title)}">
+        <ul class="demo-slide-log">${linesHtml}</ul>
       `;
-      card.querySelector('.dl-45').addEventListener('click', () => exportPdf(slides, makeMeta(spec, '4:5'), `${spec.slug}-4x5.pdf`));
-      card.querySelector('.dl-169').addEventListener('click', () => exportPdf(slides, makeMeta(spec, '16:9'), `${spec.slug}-16x9.pdf`));
-      card.querySelector('.dl-sheet').addEventListener('click', () => downloadBlob(sheetBlob, sheetName));
       $('demos-results').appendChild(card);
+
+      // Discreet export row in bottom footer
+      const row = document.createElement('div');
+      row.className = 'demo-pdf-row';
+      row.innerHTML = `
+        <span>${spec.n}. ${escapeHtml(spec.title)}</span>
+        <span class="demo-pdf-actions">
+          <button type="button" class="demo-link-btn dl-45">PDF 4:5</button>
+          <button type="button" class="demo-link-btn dl-169">PDF 16:9</button>
+          <button type="button" class="demo-link-btn dl-sheet">PNG</button>
+        </span>
+      `;
+      row.querySelector('.dl-45').addEventListener('click', () => exportPdf(slides, makeMeta(spec, '4:5'), `${spec.slug}-4x5.pdf`));
+      row.querySelector('.dl-169').addEventListener('click', () => exportPdf(slides, makeMeta(spec, '16:9'), `${spec.slug}-16x9.pdf`));
+      row.querySelector('.dl-sheet').addEventListener('click', () => downloadBlob(sheetBlob, sheetName));
+      $('demos-pdf-links').appendChild(row);
 
       clearImgCache();
     }
 
     latestReportMd = md;
-    $('btn-dl-report').classList.remove('hidden');
-    if (!runAbort.signal.aborted) {
-      setProgress(100, '10 démonstrations générées avec le moteur de rendu réel !');
-      if (autoDl) downloadBlob(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'RAPPORT-10-DEMONSTRATIONS.md');
-      setDemoStatus('Terminé : les 10 démos (PDF 4:5, PDF 16:9, planches 3 propositions PNG et RAPPORT-10-DEMONSTRATIONS.md) sont prêtes.', 'ok');
-    } else {
-      setDemoStatus('Génération arrêtée par l’utilisateur.', '');
-    }
+    $('demos-downloads').classList.remove('hidden');
+    setProgress(100, 'Les 10 démonstrations sont affichées ci-dessous.');
+    setDemoStatus('Terminé : faites défiler pour parcourir les 10 planches.', 'ok');
   } catch (e) {
     setDemoStatus('Erreur pendant la génération : ' + (e?.message || String(e)), 'err');
   } finally {
     running = false;
-    runAbort = null;
     $('btn-run-demos').disabled = false;
-    $('btn-stop-demos').classList.add('hidden');
+    $('btn-run-demos').textContent = 'Voir les démos';
   }
 });
 

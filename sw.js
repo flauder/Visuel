@@ -1,5 +1,5 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v5.8';
+const VERSION='studio-editorial-v5.9';
 const CORE=[
  './',
  './index.html',

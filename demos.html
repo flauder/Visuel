@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0b0b0a">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://image.pollinations.ai https://api.openverse.org https://commons.wikimedia.org https://upload.wikimedia.org; img-src 'self' data: blob: https:; script-src 'self'; style-src 'self'; font-src 'self'; worker-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'">
-  <title>Studio Exécutif — 10 Démonstrations réelles (Jalon Lot 4)</title>
+  <title>Studio Exécutif — 10 Démonstrations</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="stylesheet" href="app/styles.css">
 </head>
@@ -13,34 +13,20 @@
   <header class="topbar">
     <div class="brand">
       Studio<span class="dot">.</span>
-      <small>Jalon · 10 Démonstrations réelles</small>
+      <small>10 Démonstrations</small>
     </div>
     <div class="top-actions">
-      <span class="chip-btn" id="demo-key-badge"><span class="key-dot" id="demo-key-dot"></span><span id="demo-key-label">Mode sans clé</span></span>
-      <a class="chip-btn" href="index.html">← Retour à Studio</a>
+      <span class="chip-btn" id="demo-key-badge"><span class="key-dot" id="demo-key-dot"></span><span id="demo-key-label">Photos libres</span></span>
+      <a class="chip-btn" href="index.html">Studio</a>
     </div>
   </header>
 
   <main class="wrap">
-    <div class="card stack-12">
-      <h1 class="h2-section">Jalon Lot 4 — 10 Démonstrations (vrai moteur de rendu)</h1>
-      <p class="p-muted">
-        Exécute le pipeline réel dans votre navigateur : analyse sémantique &amp; narrative, 3 concepts créatifs, composition adaptative 12 colonnes (univers <strong>Exécutif sobre</strong>), recherche d’images réelles (Openverse &amp; Wikimedia, ou Gemini si votre clé est enregistrée dans Studio), rendu <code>renderSlideToCanvas</code>, export <code>exportPdf</code> (4:5 et 16:9), planche PNG des 3 propositions côte à côte et rapport Markdown.
-      </p>
+    <section class="card demo-hero">
+      <h1 class="h2-section">10 démonstrations réelles</h1>
+      <p class="p-muted">Chaque projet affiche ses 3 propositions côte à côte (A, B, C), rendues en direct dans votre navigateur.</p>
 
-      <div class="row-wrap">
-        <button type="button" class="btn btn-blue" id="btn-run-demos">▶ Générer les 10 démos</button>
-        <button type="button" class="btn btn-ghost hidden" id="btn-stop-demos">⏹ Arrêter</button>
-        <button type="button" class="btn btn-ghost hidden" id="btn-dl-report">⬇ Télécharger RAPPORT-10-DEMONSTRATIONS.md</button>
-        <label class="demo-check-label">
-          <input type="checkbox" id="chk-auto-dl" checked>
-          <span>Télécharger automatiquement les PDF et planches PNG</span>
-        </label>
-        <label class="demo-check-label hidden" id="wrap-use-gemini">
-          <input type="checkbox" id="chk-use-gemini">
-          <span>Utiliser ma clé Gemini (génération + vérification visuelle)</span>
-        </label>
-      </div>
+      <button type="button" class="btn btn-blue demo-cta-big" id="btn-run-demos">Voir les démos</button>
 
       <div id="demo-progress-wrap" class="hidden">
         <div class="row-between">
@@ -53,27 +39,17 @@
       </div>
 
       <div id="demo-status" class="status-banner hidden" role="status" aria-live="polite"></div>
-    </div>
-
-    <div class="card mt-16">
-      <strong class="card-title">Vérification Lot 1 — 7 phrases de référence (position 3 / 7)</strong>
-      <div class="demo-table-wrap mt-10">
-        <table class="demo-table" id="lot1-table">
-          <thead>
-            <tr>
-              <th>Phrase</th>
-              <th>Attendue</th>
-              <th>Obtenue</th>
-              <th>Règle</th>
-              <th>Famille recommandée</th>
-            </tr>
-          </thead>
-          <tbody id="lot1-tbody"></tbody>
-        </table>
-      </div>
-    </div>
+    </section>
 
     <div id="demos-results" class="stack-16 mt-16"></div>
+
+    <footer id="demos-downloads" class="demo-footer hidden">
+      <p class="demo-footer-title">Exports PDF et rapport</p>
+      <div class="demo-footer-links">
+        <button type="button" class="demo-link-btn" id="btn-dl-report">Télécharger le rapport (RAPPORT-10-DEMONSTRATIONS.md)</button>
+      </div>
+      <div id="demos-pdf-links" class="demo-pdf-list"></div>
+    </footer>
   </main>
 
   <script type="module" src="app/demos.js"></script>
