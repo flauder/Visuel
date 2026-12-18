@@ -7,8 +7,17 @@ function loadScript(src, check) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = src;
-    s.onload = () => check() ? resolve() : reject(new Error('Bibliothèque introuvable : ' + src));
-    s.onerror = () => reject(new Error('Impossible de charger ' + src));
+    s.onload = () => {
+      if (check()) resolve();
+      else {
+        s.remove();
+        reject(new Error('Bibliothèque introuvable : ' + src));
+      }
+    };
+    s.onerror = () => {
+      s.remove();
+      reject(new Error('Impossible de charger ' + src));
+    };
     document.head.appendChild(s);
   });
 }
@@ -88,23 +97,35 @@ export async function exportPptx(slides, meta) {
 export function exportPng(canvas, index, theme = '') {
   const prefix = theme ? `${slugify(theme)}-` : '';
   const filename = `${prefix}slide-${index + 1}.png`;
-  if (canvas.toBlob) {
-    try {
-      canvas.toBlob(blob => {
-        if (!blob) return;
-        const u = URL.createObjectURL(blob);
-        triggerDownload(u, filename, true);
-      }, 'image/png');
-    } catch (e) {
-      if (e && (e.name === 'SecurityError' || /tainted|cross-origin/i.test(String(e.message)))) {
-        throw new Error('Export PNG bloqué par sécurité navigateur (image externe non autorisée). Remplacez l’image par une photo importée ou une image IA.');
+  return new Promise((resolve, reject) => {
+    if (canvas && typeof canvas.toBlob === 'function') {
+      try {
+        canvas.toBlob(blob => {
+          if (!blob || blob.size === 0) {
+            reject(new Error('Export PNG impossible : image vide générée par le navigateur.'));
+            return;
+          }
+          const u = URL.createObjectURL(blob);
+          triggerDownload(u, filename, true);
+          resolve(filename);
+        }, 'image/png');
+      } catch (e) {
+        if (e && (e.name === 'SecurityError' || /tainted|cross-origin/i.test(String(e.message)))) {
+          reject(new Error('Export PNG bloqué par sécurité navigateur (image externe non autorisée). Remplacez l’image par une photo importée ou une image IA.'));
+          return;
+        }
+        reject(e);
       }
-      throw e;
+    } else {
+      try {
+        const dataUrl = safeCanvasDataUrl(canvas, 'image/png');
+        triggerDownload(dataUrl, filename, false);
+        resolve(filename);
+      } catch (e) {
+        reject(e);
+      }
     }
-  } else {
-    const dataUrl = safeCanvasDataUrl(canvas, 'image/png');
-    triggerDownload(dataUrl, filename, false);
-  }
+  });
 }
 
 export function exportJson(payload) {

@@ -946,24 +946,40 @@ function drawBgTexture(ctx, W, H, T, textureId) {
   ctx.restore();
 }
 
+const canvasRenderTokens = new WeakMap();
+const NON_IMAGE_RENDER_KINDS = new Set(['infographic', 'cycle', 'pillars', 'timeline', 'split', 'quote', 'radar', 'bar', 'line', 'donut', 'typo']);
+
 export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}) {
-  await document.fonts.ready;
+  const myToken = (canvasRenderTokens.get(canvas) || 0) + 1;
+  canvasRenderTokens.set(canvas, myToken);
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready;
+    if (canvasRenderTokens.get(canvas) !== myToken) return false;
+  }
+
+  const isWide = meta.format === '16:9';
+  const needsImg = !NON_IMAGE_RENDER_KINDS.has(slide.kind) && !(isWide && slide.kind === 'closing') && !!slide.image;
+  const preloadedImg = needsImg ? await loadImg(slide.image) : null;
+  if (canvasRenderTokens.get(canvas) !== myToken) return false;
+
   const T = THEMES[meta.themeId] || THEMES.ivory;
   const styleId = meta.visualStyle || 'editorial';
   const fontCfg = FONT_STYLES.find(f => f.id === meta.fontStyle) || FONT_STYLES[0];
   const cornerCfg = CORNER_STYLES.find(c => c.id === meta.corners) || CORNER_STYLES[1];
   const titleAlign = meta.titleAlign === 'center' ? 'center' : 'left';
-  const isWide = meta.format === '16:9';
   const W = isWide ? 1600 : 1080;
   const H = isWide ? 900 : 1350;
   const M = isWide ? 72 : 56;
-  canvas.width = W;
-  canvas.height = H;
+  const scale = typeof meta.scale === 'number' && meta.scale > 0 && meta.scale <= 2 ? meta.scale : 1;
+  canvas.width = Math.round(W * scale);
+  canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d');
+  if (scale !== 1) ctx.scale(scale, scale);
 
   if (slide.kind === 'infographic') {
     drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg);
-    return;
+    return true;
   }
 
   ctx.fillStyle = T.bg;
@@ -1006,7 +1022,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
       ctx.fillStyle = T.accentLight;
       ctx.font = '700 26px Inter, sans-serif';
       ctx.fillText(meta.tagline || 'Présentation exécutive', M, H - 64, W - M * 2);
-      return;
+      return true;
     }
 
     const leftW = 680;
@@ -1045,7 +1061,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     else if (slide.kind === 'line') drawLineChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
     else if (slide.kind === 'donut') drawDonutChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
     else {
-      const img = await loadImg(slide.image);
+      const img = preloadedImg;
       if (img) drawStyledCoverImage(ctx, img, vx, vy, vw, vh, cornerCfg.r, styleId, T);
       else {
         ctx.fillStyle = T.soft;
@@ -1057,7 +1073,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
         ctx.textAlign = 'left';
       }
     }
-    return;
+    return true;
   }
 
   // 4:5 LinkedIn Carousel layout
@@ -1090,7 +1106,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   } else if (slide.kind === 'donut') {
     drawDonutChart(ctx, 0, stageY, W, stageH, slide, T, cornerCfg.r);
   } else {
-    const img = await loadImg(slide.image);
+    const img = preloadedImg;
     const padX = slide.kind === 'photo-round' ? M : 0;
     const rad = slide.kind === 'photo-round' ? cornerCfg.r : 0;
     if (img) drawStyledCoverImage(ctx, img, padX, stageY, W - padX * 2, stageH, rad, styleId, T);
@@ -1198,4 +1214,5 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     ctx.font = '700 34px Inter, sans-serif';
     wrapText(ctx, slide.caption, W - M * 2, 2).forEach((l, k) => ctx.fillText(l, M, footY + 96 + k * 44));
   }
+  return true;
 }

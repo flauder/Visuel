@@ -2,10 +2,12 @@
  * Key is stored ONLY in localStorage and sent via x-goog-api-key header (never in URL).
  */
 
+import { normalizeDeckPayload, safeJsonParse, MAX_GENERATED_SLIDES } from './engine/normalize.js';
+
 const KEY_STORAGE = 'studio.geminiKey';
 const LEGACY_KEYS = ['studio.da.geminiKey', 'studio.v4.geminiKey', 'studio-executif-gemini-key'];
 const TEXT_MODEL = 'gemini-2.5-flash';
-const IMAGE_MODELS = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+export const IMAGE_MODELS = ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1', 'gemini-2.5-flash-image'];
 const CORS_IMAGE_HOSTS = new Set(['api.openverse.org', 'upload.wikimedia.org', 'image.pollinations.ai']);
 
 function createLinkedAbort(ms, externalSignal) {
@@ -148,27 +150,31 @@ async function fetchWithTimeout(url, options, ms = 35000) {
   const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
   const match = text.match(/\{[\s\S]*\}/);
   if (!match) throw new Error('Format JSON inattendu renvoyé par Gemini.');
-  const parsed = JSON.parse(match[0]);
-  if (!Array.isArray(parsed.slides) || !parsed.slides.length) throw new Error('Réponse incomplète du DA.');
-  return { ...parsed, mode: 'gemini' };
+  const parsed = safeJsonParse(match[0], 'Réponse DA Gemini');
+  const normalized = normalizeDeckPayload(parsed, { maxSlides: MAX_GENERATED_SLIDES, label: 'Réponse DA Gemini' });
+  return { ...normalized, mode: 'gemini' };
 }
 
-export async function generateImageWithGemini(prompt, signal = null) {
+export async function generateImageWithGemini(prompt, signal = null, aspectRatio = '16:9') {
   const key = getGeminiKey();
   if (!key) throw new Error('Ajoutez votre clé gratuite Gemini pour générer des images automatiquement.');
 
+  const safeRatio = /^(1:1|3:2|2:3|3:4|4:3|4:5|5:4|9:16|16:9|21:9)$/.test(String(aspectRatio || '')) ? aspectRatio : '16:9';
   let lastErr = null;
   for (let i = 0; i < IMAGE_MODELS.length; i++) {
     const model = IMAGE_MODELS[i];
     const linked = createLinkedAbort(60000, signal);
     let res;
     try {
+      const generationConfig = model === 'gemini-2.5-flash-image'
+        ? { responseModalities: ['IMAGE'] }
+        : { responseModalities: ['IMAGE', 'TEXT'], imageConfig: { aspectRatio: safeRatio } };
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseModalities: ['IMAGE'] }
+          generationConfig
         }),
         signal: linked.signal
       });

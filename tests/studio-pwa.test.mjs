@@ -331,11 +331,12 @@ test('voice.js: expose resetSegment() et utilise resultOffset pour isoler les sl
 });
 
 test('main.js: import JSON valide columns et rejette les URLs https:// brutes dans safeImg', () => {
-  const src = readText('app/main.js');
-  assert.match(src, /safeImg\s*=\s*\/\^data:image\\\/\(png\|jpeg\|webp\|gif\);base64,\/i\.test\(rawImg\)/);
-  assert.equal(/rawImg\.startsWith\(['"]https:\/\/['"]\)/.test(src), false, 'safeImg ne doit plus accepter https:// brut');
-  assert.match(src, /const\s+cleanCols\s*=\s*Array\.isArray\(s\.columns\)/);
-  assert.match(src, /\.filter\(c\s*=>\s*c\s*&&\s*typeof\s+c\s*===\s*['"]object['"]\)/);
+  const mainSrc = readText('app/main.js');
+  const normSrc = readText('app/engine/normalize.js');
+  assert.match(mainSrc, /normalizeDeckPayload\(/);
+  assert.match(normSrc, /SAFE_DATA_IMG_RE\s*=\s*\/\^data:image\\\/\(png\|jpeg\|jpg\|webp\|gif\);base64,\/i/);
+  assert.equal(/rawImg\.startsWith\(['"]https:\/\/['"]\)/.test(normSrc), false, 'safeImg ne doit plus accepter https:// brut');
+  assert.match(normSrc, /function normalizeColumns\(/);
 });
 
 /* ==================== 6. index.html, sw.js & CSP ==================== */

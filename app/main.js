@@ -6,14 +6,28 @@ import { renderSlideToCanvas, clearImgCache, THEMES, VISUAL_STYLES, FONT_STYLES,
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
 import { saveProjectState, loadProjectState, compressImageDataUrl } from './storage.js';
+import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, safeJsonParse, MAX_IMPORTED_SLIDES } from './engine/normalize.js';
 
 const CHART_KINDS = ['radar', 'bar', 'line', 'donut'];
 const LIST_KINDS = ['pillars', 'timeline'];
 const QUOTE_KINDS = ['quote', 'infographic'];
-const NON_IMAGE_KINDS = ['cycle', 'pillars', 'timeline', 'split', 'quote', 'infographic', ...CHART_KINDS];
-const VALID_KINDS = new Set(SLIDE_KINDS.map(k => k.id));
+const NON_IMAGE_KINDS = ['cycle', 'pillars', 'timeline', 'split', 'quote', 'infographic', 'typo', ...CHART_KINDS];
 const $ = id => document.getElementById(id);
 const escapeHtml = s => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+let deckVersion = 0;
+let userMutatedState = false;
+function bumpDeckVersion() { deckVersion++; userMutatedState = true; }
+function markUserMutated() { userMutatedState = true; }
+
+function ensureImageKindForSlide(slide) {
+  if (!slide || !NON_IMAGE_KINDS.includes(slide.kind)) return true;
+  if (typeof confirm !== 'function' || confirm('Cette slide est en mode graphique/texte. La convertir en « Photo + Texte » pour afficher votre image ?')) {
+    slide.kind = 'photo-round';
+    return true;
+  }
+  return false;
+}
 
 const state = {
   step: 1,
@@ -206,11 +220,12 @@ function setSaveIndicator(text, isWarn = false) {
 }
 
 function saveLocal(immediate = false) {
+  markUserMutated();
   const write = async () => {
     const snap = { ...state, generating: false, exporting: false, stopRequested: false };
     const res = await saveProjectState(snap);
     if (!res.ok) {
-      setSaveIndicator('⚠ Sauvegarde locale indisponible', true);
+      setSaveIndicator(`⚠ ${res.error || 'Sauvegarde locale indisponible'}`, true);
     } else if (res.stripped) {
       setSaveIndicator('⚠ Projet sauvé sans les images (stockage saturé)', true);
     } else {
@@ -343,13 +358,18 @@ function goStep(n) {
 }
 
 /* ---------- DA Box & Storyboard ---------- */
+function updateTabAvailability() {
+  const hasSlides = state.slides.length > 0;
+  document.querySelectorAll('[data-step="2"],[data-step="3"],[data-step="4"]').forEach(b => { b.disabled = !hasSlides; });
+}
+
 function renderDaBox() {
+  updateTabAvailability();
   if (!state.diagnostic) { $('da-box').classList.add('hidden'); return; }
   $('da-box').classList.remove('hidden');
   $('da-count').textContent = `${state.slides.length} page${state.slides.length > 1 ? 's' : ''} · ${state.format}`;
   $('da-summary').textContent = state.diagnostic.summary || '';
   $('da-tips').innerHTML = (state.diagnostic.tips || []).map(t => `<li><b>•</b> ${escapeHtml(t)}</li>`).join('');
-  document.querySelectorAll('[data-step="2"],[data-step="3"],[data-step="4"]').forEach(b => { b.disabled = false; });
 }
 
 function renderStoryboard() {
@@ -475,63 +495,79 @@ async function renderStudio(rebuildThumbs = false) {
   else syncThumbSelection();
 }
 
+function setProjectSwitchLocked(locked) {
+  ['btn-demo', 'btn-load-json', 'btn-analyze', 'btn-refine'].forEach(id => {
+    const el = $(id);
+    if (el) el.disabled = locked;
+  });
+}
+
 async function generateAllMissingImages() {
   if (state.generating) return;
   const targets = state.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.image && !NON_IMAGE_KINDS.includes(s.kind));
   if (!targets.length) { setStatus('stage3-status', 'Toutes les images sont déjà prêtes !', 'ok'); return; }
   const useGemini = !!getGeminiKey();
   const providerLabel = useGemini ? 'Gemini' : 'Photothèque libre (sans clé)';
+  const myDeckVersion = deckVersion;
 
   state.generating = true;
   state.stopRequested = false;
   genAbort = new AbortController();
+  setProjectSwitchLocked(true);
   $('gen-progress-card').classList.remove('hidden');
   setStatus('stage3-status', '');
 
   let done = 0;
-  for (const { s, i } of targets) {
-    if (state.stopRequested || genAbort.signal.aborted) break;
-    const prompt = (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
-    s.imagePrompt = prompt;
-    $('gen-progress-text').textContent = `Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
-    $('gen-progress-fill').style.width = `${Math.round((done / targets.length) * 100)}%`;
-    s.loading = true;
-    state.active = i;
-    await renderStudio(false);
-    try {
-      let imgData = null;
-      if (useGemini) {
-        imgData = await generateImageWithGemini(prompt, genAbort.signal);
-      } else {
-        const q = (s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ');
-        const photos = await searchFreePhotosMulti(q, i, genAbort.signal);
-        if (!photos.length) throw new Error('Aucune photo libre trouvée pour cette slide.');
-        const pick = photos[i % photos.length];
-        imgData = await urlToSafeDataUrl(pick.url, pick.thumb, genAbort.signal);
-        if (!imgData) throw new Error('Impossible de télécharger cette photo libre (CORS/réseau).');
+  try {
+    for (const { s, i } of targets) {
+      if (state.stopRequested || genAbort.signal.aborted || deckVersion !== myDeckVersion) break;
+      const prompt = (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
+      s.imagePrompt = prompt;
+      $('gen-progress-text').textContent = `Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
+      $('gen-progress-fill').style.width = `${Math.round((done / targets.length) * 100)}%`;
+      s.loading = true;
+      if (state.active === i) await renderSlideToCanvas($('slide-canvas'), s, i, state.slides.length, meta());
+      try {
+        let imgData = null;
+        if (useGemini) {
+          const ratio = state.format === '16:9' ? '16:9' : '4:5';
+          imgData = await generateImageWithGemini(prompt, genAbort.signal, ratio);
+        } else {
+          const q = (s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ');
+          const photos = await searchFreePhotosMulti(q, i, genAbort.signal);
+          if (!photos.length) throw new Error('Aucune photo libre trouvée pour cette slide.');
+          const pick = photos[0];
+          imgData = await urlToSafeDataUrl(pick.url, pick.thumb, genAbort.signal);
+          if (!imgData) throw new Error('Impossible de télécharger cette photo libre (CORS/réseau).');
+        }
+        if (deckVersion !== myDeckVersion || state.slides[i] !== s) break;
+        s.image = await compressImageDataUrl(imgData);
+        s.loading = false;
+        done++;
+        if (state.active === i) await renderSlideToCanvas($('slide-canvas'), s, i, state.slides.length, meta());
+        await updateSingleThumb(i);
+        saveLocal(true);
+      } catch (e) {
+        s.loading = false;
+        if (deckVersion === myDeckVersion && state.active === i) {
+          await renderSlideToCanvas($('slide-canvas'), s, i, state.slides.length, meta());
+        }
+        if (e.name === 'AbortError' || state.stopRequested || deckVersion !== myDeckVersion) {
+          setStatus('stage3-status', 'Génération arrêtée.', '');
+          break;
+        }
+        setStatus('stage3-status', `Page ${i + 1} : ${e.message}`, 'err');
+        if (/(401|403|429|billing|quota)/i.test(String(e.message))) break;
       }
-      s.image = await compressImageDataUrl(imgData);
-      s.loading = false;
-      done++;
-      await renderStudio(false);
-      await updateSingleThumb(i);
-      saveLocal(true);
-    } catch (e) {
-      s.loading = false;
-      await renderStudio(false);
-      if (e.name === 'AbortError' || state.stopRequested) {
-        setStatus('stage3-status', 'Génération arrêtée.', '');
-        break;
-      }
-      setStatus('stage3-status', `Page ${i + 1} : ${e.message}`, 'err');
-      if (/(401|403|429|billing|quota)/i.test(String(e.message))) break;
     }
+  } finally {
+    $('gen-progress-fill').style.width = '100%';
+    state.generating = false;
+    genAbort = null;
+    setProjectSwitchLocked(false);
+    setTimeout(() => $('gen-progress-card').classList.add('hidden'), 800);
   }
-  $('gen-progress-fill').style.width = '100%';
-  state.generating = false;
-  genAbort = null;
-  setTimeout(() => $('gen-progress-card').classList.add('hidden'), 800);
-  if (done === targets.length) {
+  if (deckVersion === myDeckVersion && done === targets.length) {
     setStatus('stage3-status', `${done} visuels générés (${providerLabel}) ! Votre support est prêt à exporter.`, 'ok');
     speak('Vos visuels sont prêts. Vous pouvez exporter en PDF ou répéter avec le Coach vocal.', state.voiceReadout);
   }
@@ -539,7 +575,12 @@ async function generateAllMissingImages() {
 
 /* ---------- Demo ---------- */
 function loadDemo() {
+  if (state.generating) {
+    setStatus('stage3-status', 'Patientez ou arrêtez la génération en cours avant de changer de projet.', 'err');
+    return;
+  }
   if (!confirmOverwriteIfImages('charger l’exemple « Agent IA »')) return;
+  bumpDeckVersion();
   clearImgCache();
   state.theme = 'Comment fonctionne un agent IA';
   state.author = $('author-input').value.trim();
@@ -635,6 +676,7 @@ $('btn-mic-refine').addEventListener('click', () => {
 $('btn-demo').addEventListener('click', loadDemo);
 
 $('btn-analyze').addEventListener('click', async () => {
+  if (state.generating) return;
   stopAllVoice();
   const idea = $('idea-input').value.trim();
   if (!idea) { setStatus('stage1-status', 'Dictez ou écrivez d’abord votre sujet.', 'err'); $('idea-input').focus(); return; }
@@ -645,16 +687,17 @@ $('btn-analyze').addEventListener('click', async () => {
   setStatus('stage1-status', getGeminiKey() ? 'Votre Directeur Artistique analyse votre idée…' : 'Structuration locale en cours…');
   try {
     const res = await analyzeWithDA({ idea, audience: state.audience, format: state.format, pageCount: state.pageCount, imageStyle: state.imageStyle });
+    bumpDeckVersion();
     clearImgCache();
     state.theme = res.theme || idea.slice(0, 48);
-    state.diagnostic = { summary: res.summary, tips: res.tips, spokenReply: res.spokenReply };
-    state.slides = res.slides.map(s => ({ ...s, image: '' }));
+    state.diagnostic = normalizeDiagnostic(res.diagnostic || { summary: res.summary, tips: res.tips, spokenReply: res.spokenReply });
+    state.slides = res.slides.map(s => normalizeSlide({ ...s, image: '' }));
     state.active = 0;
     saveLocal(true);
     setStatus('stage1-status', '');
     renderDaBox();
     $('da-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (res.spokenReply) speak(res.spokenReply, state.voiceReadout);
+    if (state.diagnostic?.spokenReply) speak(state.diagnostic.spokenReply, state.voiceReadout);
   } catch (e) {
     setStatus('stage1-status', e.message, 'err');
   } finally {
@@ -663,6 +706,7 @@ $('btn-analyze').addEventListener('click', async () => {
 });
 
 $('btn-refine').addEventListener('click', async () => {
+  if (state.generating) return;
   stopAllVoice();
   const note = $('da-refine-input').value.trim();
   if (!note) return;
@@ -675,10 +719,11 @@ $('btn-refine').addEventListener('click', async () => {
   setStatus('stage1-status', 'Votre DA ajuste le plan…');
   try {
     const res = await analyzeWithDA({ idea: state.idea, audience: state.audience, format: state.format, pageCount: state.pageCount, imageStyle: state.imageStyle, refineNote: note, currentSlides: state.slides });
+    bumpDeckVersion();
     clearImgCache();
     state.theme = res.theme || state.theme;
-    state.diagnostic = { summary: res.summary, tips: res.tips, spokenReply: res.spokenReply };
-    state.slides = res.slides.map(s => ({ ...s, image: '' }));
+    state.diagnostic = normalizeDiagnostic(res.diagnostic || { summary: res.summary, tips: res.tips, spokenReply: res.spokenReply });
+    state.slides = res.slides.map(s => normalizeSlide({ ...s, image: '' }));
     state.active = 0;
     $('da-refine-input').value = '';
     saveLocal(true);
@@ -887,6 +932,7 @@ async function runFreeAiImage() {
   const targetIdx = state.active;
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
+  if (!ensureImageKindForSlide(targetSlide)) return;
   const typed = $('ov-query').value.trim();
   const prompt = typed || $('edit-prompt').value.trim() || targetSlide.title || state.theme || 'modern office workspace';
   targetSlide.imagePrompt = prompt;
@@ -900,6 +946,7 @@ async function runFreeAiImage() {
     const seed = Math.floor(Math.random() * 999999);
     const imgData = await generateFreeImagePollinations(prompt, seed, state.imagePreset, 0);
     targetSlide.image = await compressImageDataUrl(imgData);
+    targetSlide.imageMeta = { source: 'pollinations', creator: 'Pollinations Flux', license: 'IA', sourceUrl: '', score: 0.7, verified: false, chosenBy: 'user' };
     targetSlide.loading = false;
     if (state.active === targetIdx) await renderStudio(false);
     await updateSingleThumb(targetIdx);
@@ -923,6 +970,7 @@ $('btn-regen-one').addEventListener('click', async () => {
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
   if (!getGeminiKey()) { $('key-dialog').returnValue = ''; $('key-dialog').showModal(); return; }
+  if (!ensureImageKindForSlide(targetSlide)) return;
   const typed = $('ov-query').value.trim();
   const prompt = typed || $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${targetSlide.title}`;
   targetSlide.imagePrompt = prompt;
@@ -932,8 +980,10 @@ $('btn-regen-one').addEventListener('click', async () => {
   await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
   setStatus('stage3-status', `Création sur mesure avec Gemini (« ${prompt.slice(0, 42)} »)…`);
   try {
-    const imgData = await generateImageWithGemini(prompt);
+    const ratio = state.format === '16:9' ? '16:9' : '4:5';
+    const imgData = await generateImageWithGemini(prompt, null, ratio);
     targetSlide.image = await compressImageDataUrl(imgData);
+    targetSlide.imageMeta = { source: 'gemini', creator: 'Gemini', license: 'IA', sourceUrl: '', score: 0.85, verified: false, chosenBy: 'user' };
     targetSlide.loading = false;
     if (state.active === targetIdx) await renderStudio(false);
     await updateSingleThumb(targetIdx);
@@ -967,7 +1017,7 @@ async function runOpenverseSearch(fromSlide = false) {
     }
     $('ov-msg').textContent = `${items.length} photos réelles libres — pour créer exactement votre scène, cliquez sur « ✨ Créer mon image IA » :`;
     $('ov-grid').innerHTML = items.map(it => `
-      <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" data-thumb="${escapeHtml(it.thumb)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
+      <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" data-thumb="${escapeHtml(it.thumb)}" data-creator="${escapeHtml(it.creator || '')}" data-license="${escapeHtml(it.license || '')}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
         <img src="${escapeHtml(it.thumb)}" alt="" loading="lazy">
         <span>${escapeHtml(it.license)}</span>
       </button>
@@ -988,6 +1038,7 @@ $('ov-grid').addEventListener('click', async e => {
   const targetIdx = state.active;
   const targetSlide = state.slides[targetIdx];
   if (!btn || !targetSlide) return;
+  if (!ensureImageKindForSlide(targetSlide)) return;
   setStatus('stage3-status', 'Téléchargement sécurisé de la photo libre…');
   const safeImg = await urlToSafeDataUrl(btn.dataset.url, btn.dataset.thumb || '');
   if (!safeImg) {
@@ -995,6 +1046,15 @@ $('ov-grid').addEventListener('click', async e => {
     return;
   }
   targetSlide.image = await compressImageDataUrl(safeImg);
+  targetSlide.imageMeta = {
+    source: 'stock',
+    creator: btn.dataset.creator || '',
+    license: btn.dataset.license || '',
+    sourceUrl: btn.dataset.url || '',
+    score: 0.7,
+    verified: false,
+    chosenBy: 'user'
+  };
   if (state.active === targetIdx) await renderStudio(false);
   await updateSingleThumb(targetIdx);
   saveLocal(true);
@@ -1007,9 +1067,11 @@ $('file-photo').addEventListener('change', e => {
   const targetIdx = state.active;
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
+  if (!ensureImageKindForSlide(targetSlide)) return;
   const r = new FileReader();
   r.onload = async () => {
     targetSlide.image = await compressImageDataUrl(r.result);
+    targetSlide.imageMeta = { source: 'upload', creator: '', license: 'Personnel', sourceUrl: '', score: 1, verified: true, chosenBy: 'user' };
     if (state.active === targetIdx) await renderStudio(false);
     await updateSingleThumb(targetIdx);
     saveLocal(true);
@@ -1050,16 +1112,18 @@ $('btn-export-pptx').addEventListener('click', async () => {
     $('btn-export-png').disabled = false;
   }
 });
-$('btn-export-png').addEventListener('click', () => {
+$('btn-export-png').addEventListener('click', async () => {
   if (state.exporting) return;
   state.exporting = true;
+  $('btn-export-png').disabled = true;
   try {
-    exportPng($('slide-canvas'), state.active, state.theme || state.slides[0]?.title || '');
+    await exportPng($('slide-canvas'), state.active, state.theme || state.slides[0]?.title || '');
     setStatus('stage3-status', `Slide ${state.active + 1} exportée en PNG.`, 'ok');
   } catch (e) {
     setStatus('stage3-status', 'Erreur PNG : ' + e.message, 'err');
   } finally {
     state.exporting = false;
+    $('btn-export-png').disabled = false;
   }
 });
 $('btn-save-json').addEventListener('click', () => exportJson({
@@ -1077,9 +1141,13 @@ $('btn-save-json').addEventListener('click', () => exportJson({
   imageStyle: state.imageStyle,
   slides: state.slides
 }));
-$('btn-load-json').addEventListener('click', () => $('file-json').click());
+$('btn-load-json').addEventListener('click', () => {
+  if (state.generating) return;
+  $('file-json').click();
+});
 $('file-json').addEventListener('change', e => {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+  if (state.generating) return;
   if (f.size > 15 * 1024 * 1024) {
     setStatus('stage3-status', 'Fichier JSON trop volumineux (max 15 Mo).', 'err');
     return;
@@ -1088,37 +1156,9 @@ $('file-json').addEventListener('change', e => {
   const r = new FileReader();
   r.onload = () => {
     try {
-      const d = JSON.parse(r.result);
-      if (!d || !Array.isArray(d.slides) || !d.slides.length) throw new Error('Format invalide');
-      const cleanSlides = d.slides.slice(0, 50).map(raw => {
-        const s = raw && typeof raw === 'object' ? raw : {};
-        const rawImg = typeof s.image === 'string' ? s.image.trim() : '';
-        const safeImg = /^data:image\/(png|jpeg|webp|gif);base64,/i.test(rawImg) ? rawImg : '';
-        const cleanCols = Array.isArray(s.columns)
-          ? s.columns.filter(c => c && typeof c === 'object').slice(0, 4).map(c => ({
-              name: String(c.name || ''),
-              tag: String(c.tag || c.tagline || ''),
-              tagline: String(c.tagline || c.tag || ''),
-              items: Array.isArray(c.items) ? c.items.map(it => String(it || '')).filter(Boolean).slice(0, 6) : [],
-              ideal: String(c.ideal || '')
-            }))
-          : undefined;
-        return {
-          ...s,
-          kind: VALID_KINDS.has(s.kind) ? s.kind : 'photo',
-          title: String(s.title || ''),
-          caption: String(s.caption || ''),
-          leftCol: String(s.leftCol || ''),
-          rightCol: String(s.rightCol || ''),
-          imagePrompt: String(s.imagePrompt || ''),
-          quote: typeof s.quote === 'string' ? s.quote : '',
-          chartData: typeof s.chartData === 'string' ? s.chartData : '',
-          pillars: Array.isArray(s.pillars) ? s.pillars.map(p => String(p || '')) : [],
-          ...(cleanCols ? { columns: cleanCols } : {}),
-          image: safeImg,
-          loading: false
-        };
-      });
+      const d = safeJsonParse(String(r.result || ''), 'Fichier JSON');
+      const normalized = normalizeDeckPayload(d, { maxSlides: MAX_IMPORTED_SLIDES, label: 'Import JSON' });
+      bumpDeckVersion();
       clearImgCache();
       state.author = typeof d.author === 'string' ? d.author.slice(0, 80) : '';
       state.tagline = typeof d.tagline === 'string' ? d.tagline.slice(0, 80) : state.tagline;
@@ -1132,13 +1172,15 @@ $('file-json').addEventListener('change', e => {
       state.format = d.format === '16:9' ? '16:9' : '4:5';
       if (typeof d.audience === 'string' && d.audience) state.audience = d.audience;
       if (typeof d.imageStyle === 'string' && STYLE_PROMPTS[d.imageStyle]) state.imageStyle = d.imageStyle;
-      state.slides = cleanSlides;
+      state.diagnostic = normalized.diagnostic;
+      state.slides = normalized.slides;
       state.active = 0;
       syncControlsFromState();
+      renderDaBox();
       saveLocal(true);
       goStep(3);
-      setStatus('stage3-status', `Projet chargé (${cleanSlides.length} pages).`, 'ok');
-    } catch { setStatus('stage3-status', 'Fichier JSON non reconnu ou invalide.', 'err'); }
+      setStatus('stage3-status', `Projet chargé (${normalized.slides.length} pages).`, 'ok');
+    } catch (err) { setStatus('stage3-status', err.message || 'Fichier JSON non reconnu ou invalide.', 'err'); }
   };
   r.readAsText(f);
 });
@@ -1197,13 +1239,24 @@ $('btn-install').addEventListener('click', async () => {
   $('btn-install').classList.add('hidden');
 });
 
-// Restore local state (localStorage + IndexedDB) & sync all UI controls
+// Restore local state (localStorage + IndexedDB) & sync all UI controls (C-06)
 loadProjectState().then(saved => {
+  if (userMutatedState) return;
   if (saved && Array.isArray(saved.slides) && saved.slides.length) {
-    Object.assign(state, saved, { step: 1, generating: false, exporting: false, stopRequested: false });
+    const cleanSlides = saved.slides.slice(0, MAX_IMPORTED_SLIDES).map(normalizeSlide);
+    const cleanDiag = normalizeDiagnostic(saved.diagnostic);
+    Object.assign(state, saved, {
+      slides: cleanSlides,
+      diagnostic: cleanDiag,
+      step: 1,
+      generating: false,
+      exporting: false,
+      stopRequested: false
+    });
     clampActive();
     syncControlsFromState();
     renderDaBox();
+    updateTabAvailability();
   }
 }).catch(() => {});
 

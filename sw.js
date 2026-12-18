@@ -1,6 +1,7 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v4.0';
+const VERSION='studio-editorial-v5.0'; // remplace 'studio-editorial-v4.0'
 const CORE=[
+ './',
  './index.html',
  './manifest.webmanifest',
  './app/styles.css',
@@ -11,6 +12,7 @@ const CORE=[
  './app/coach.js',
  './app/exports.js',
  './app/storage.js',
+ './app/engine/normalize.js',
  './studio-guide.html',
  './studio-guide.css',
  './studio-aurora.css',
@@ -46,6 +48,14 @@ self.addEventListener('activate',event=>{
   // Bibliothèques d'export chargées uniquement à la demande, depuis la même origine.
  })());
 });
+async function fallbackFromCache(cache,request,cached){
+ if(cached)return cached;
+ if(request.mode==='navigate'){
+  const shell=await cache.match('./index.html',{ignoreSearch:true});
+  if(shell)return shell;
+ }
+ return Response.error();
+}
 async function onlineFirst(request){
  const cache=await caches.open(VERSION);
  const cached=await cache.match(request,{ignoreSearch:true});
@@ -54,6 +64,7 @@ async function onlineFirst(request){
   const timer=setTimeout(()=>ctrl.abort(),3500);
   try{
    const response=await fetch(request,{signal:ctrl.signal});
+   if(response.status>=500)return cached;
    if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
    return response;
   }catch{
@@ -64,10 +75,11 @@ async function onlineFirst(request){
  }
  try{
   const response=await fetch(request);
+  if(response.status>=500)return fallbackFromCache(cache,request,cached);
   if(response.ok)await cache.put(request,response.clone()).catch(()=>{});
   return response;
  }catch{
-  return cached||Response.error();
+  return fallbackFromCache(cache,request,cached);
  }
 }
 async function cacheFirst(request){

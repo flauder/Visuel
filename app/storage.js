@@ -1,9 +1,19 @@
-/* Local project persistence: localStorage metadata + IndexedDB media store. */
+/* Local project persistence: localStorage metadata + content-addressed IndexedDB media store (C-01). */
 
 const STORAGE_DB = 'studio-executif-media';
 const STORAGE_STORE = 'images';
 const STORAGE_STATE_KEY = 'studio.pwa.v5.state';
 const STORAGE_IDB_PREFIX = '__idb__:';
+
+function STORAGE_hashContent(str) {
+  let h = 2166136261;
+  const step = Math.max(1, Math.floor(str.length / 256));
+  for (let i = 0; i < str.length; i += step) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `img_${(h >>> 0).toString(36)}_${str.length}`;
+}
 
 function STORAGE_openDb() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -88,53 +98,104 @@ export function clearStoredImages() {
   });
 }
 
+/**
+ * Transactional, content-addressed save (C-01):
+ * 1. Compute stable hash keys (`img_<hash>_<len>`).
+ * 2. Write ONLY new images to IndexedDB (zero writes on text-only edits).
+ * 3. Publish metadata referencing committed keys into localStorage.
+ * 4. Delete orphaned IndexedDB keys ONLY after localStorage succeeds.
+ * On any failure, the previous valid save remains completely intact.
+ */
 export function saveProjectState(stateSnap) {
   return STORAGE_enqueueWrite(async () => {
-    const clone = { ...stateSnap, slides: Array.isArray(stateSnap?.slides) ? stateSnap.slides.map(s => ({ ...s })) : [] };
+    const rawSlides = Array.isArray(stateSnap?.slides) ? stateSnap.slides : [];
+    const desiredImages = new Map();
+    const slideKeys = rawSlides.map(s => {
+      if (typeof s?.image === 'string' && s.image.startsWith('data:image/')) {
+        const key = STORAGE_hashContent(s.image);
+        desiredImages.set(key, s.image);
+        return key;
+      }
+      return null;
+    });
+
+    const hasImages = desiredImages.size > 0;
     const db = await STORAGE_openDb();
-    let idbOk = !!db;
-    let stripped = false;
+    let existingKeys = new Set();
+    let writtenCount = 0;
 
     if (db) {
       try {
-        await STORAGE_tx(db, 'readwrite', store => {
-          store.clear();
-          clone.slides.forEach((s, idx) => {
-            if (typeof s.image === 'string' && s.image.startsWith('data:image/')) {
-              const key = `slide_${idx}`;
-              store.put(s.image, key);
-              s.image = STORAGE_IDB_PREFIX + key;
-            }
+        const keys = await STORAGE_tx(db, 'readonly', store => store.getAllKeys());
+        if (Array.isArray(keys)) existingKeys = new Set(keys.map(String));
+
+        const toWrite = [];
+        for (const [key, dataUrl] of desiredImages.entries()) {
+          if (!existingKeys.has(key)) toWrite.push([key, dataUrl]);
+        }
+        if (toWrite.length) {
+          await STORAGE_tx(db, 'readwrite', store => {
+            for (const [key, dataUrl] of toWrite) store.put(dataUrl, key);
           });
-        });
-      } catch {
-        idbOk = false;
-      } finally {
+          writtenCount = toWrite.length;
+        }
+      } catch (e) {
+        try { db.close(); } catch {}
+        return {
+          ok: false,
+          idb: false,
+          stripped: false,
+          writtenImages: 0,
+          error: e?.message || 'Erreur IndexedDB lors de la sauvegarde des images.'
+        };
+      }
+    } else if (hasImages) {
+      return {
+        ok: false,
+        idb: false,
+        stripped: false,
+        writtenImages: 0,
+        error: 'Stockage IndexedDB indisponible pour enregistrer les images.'
+      };
+    }
+
+    const clone = {
+      ...stateSnap,
+      slides: rawSlides.map((s, idx) => {
+        const copy = { ...s };
+        if (slideKeys[idx]) copy.image = STORAGE_IDB_PREFIX + slideKeys[idx];
+        return copy;
+      })
+    };
+
+    try {
+      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(clone));
+    } catch (e) {
+      if (db) { try { db.close(); } catch {} }
+      return {
+        ok: false,
+        idb: !!db,
+        stripped: false,
+        writtenImages: writtenCount,
+        error: 'Stockage local saturé ou refusé : la sauvegarde précédente est conservée.'
+      };
+    }
+
+    // Step 4: prune orphaned keys only after localStorage metadata succeeded
+    if (db) {
+      try {
+        const orphans = [...existingKeys].filter(k => !desiredImages.has(k));
+        if (orphans.length) {
+          await STORAGE_tx(db, 'readwrite', store => {
+            for (const k of orphans) store.delete(k);
+          });
+        }
+      } catch {} finally {
         try { db.close(); } catch {}
       }
     }
 
-    if (!idbOk) {
-      clone.slides.forEach(s => {
-        if (typeof s.image === 'string' && s.image.startsWith('data:image/')) {
-          s.image = '';
-          stripped = true;
-        }
-      });
-    }
-
-    try {
-      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(clone));
-      return { ok: true, idb: idbOk, stripped };
-    } catch {
-      try {
-        clone.slides.forEach(s => { if (s.image) { s.image = ''; stripped = true; } });
-        localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(clone));
-        return { ok: true, idb: false, stripped: true };
-      } catch {
-        return { ok: false, idb: false, stripped: true };
-      }
-    }
+    return { ok: true, idb: !!db, stripped: false, writtenImages: writtenCount };
   });
 }
 
