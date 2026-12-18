@@ -54,26 +54,56 @@
  function chat(){
   const appendMessage=messages();const say=(s,who='Studio')=>{conversation.push({who,text:s});if(conversation.length>20)conversation.shift();appendMessage(s,who)};
   for(const m of conversation)appendMessage(m.text,m.who);
-  say('Décrivez une retouche ou demandez un contrôle. Les commandes locales proposent une modification à confirmer. Essayez « agrandir le titre » ou « fond #101820 ».');
+  say('Décrivez le résultat souhaité. Je peux harmoniser les couleurs, améliorer le contraste, ajuster le titre ou changer le fond. Vous verrez un aperçu avant de valider.');
   const input=make('textarea');input.rows=3;input.placeholder='Décrivez votre demande…';input.setAttribute('aria-label','Votre demande');body.append(input);
   const controls=make('div',null,'companion-actions');body.append(controls);
   const confirmBox=make('div',null,'companion-proposal');confirmBox.hidden=true;body.append(confirmBox);
-  function propose(c,label){proposal=c;confirmBox.replaceChildren(make('p',label),action('Appliquer',()=>{try{runCommand(proposal);say('Modification appliquée. Vous pouvez l’annuler dans l’atelier.')}catch(e){say(e.message)}proposal=null;confirmBox.hidden=true}),action('Annuler',()=>{proposal=null;confirmBox.hidden=true}));confirmBox.hidden=false}
+  function proposePlan(plan,label){
+   if(!plan)return false;
+   proposal=plan;confirmBox.replaceChildren(make('strong','Aperçu de la retouche'),make('p',label));
+   if(!plan.ops.length){
+    for(const n of plan.notes||[])confirmBox.append(make('p',n));
+    confirmBox.append(action('Fermer l’aperçu',()=>{proposal=null;confirmBox.hidden=true}));confirmBox.hidden=false;return true;
+   }
+   const next=Q.applyPlan(doc.pages,plan),index=plan.scope.includes(doc.active)?doc.active:plan.scope[0];
+   const preview=svg('svg',{role:'img','aria-label':'Aperçu de la page après retouche'});draw(next[index],preview);
+   const frame=make('div',null,'companion-preview');frame.append(preview);confirmBox.append(frame);
+   confirmBox.append(make('p',plan.ops.length+' modification(s) · '+plan.scope.length+' page(s) ciblée(s).'));
+   for(const n of plan.notes||[])confirmBox.append(make('p',n,'companion-note'));
+   confirmBox.append(action('Appliquer',()=>{
+    try{mutate(()=>{doc.pages=next});say('Retouche appliquée. Utilisez Annuler dans l’atelier pour revenir en arrière.')}
+    catch(e){say('Retouche impossible : '+e.message)}
+    proposal=null;confirmBox.hidden=true;
+   }),action('Annuler',()=>{proposal=null;confirmBox.hidden=true}));confirmBox.hidden=false;return true;
+  }
+  function propose(c,label){
+   let request='';
+   if(c.type==='background')request='fond '+c.value;
+   if(c.type==='color')request='couleur '+c.value;
+   if(c.type==='center')request='centrer';
+   if(c.type==='titleSize')request=c.value>1?'agrandir le titre':'réduire le titre';
+   return proposePlan(Q.plan(request,doc.pages,doc.active,selected,measureTextBlock),label);
+  }
   async function send(){
    const value=input.value.trim();if(!value)return;stopVoice();say(value,'Vous');input.value='';confirmBox.hidden=true;proposal=null;
    if(/qualité|qualite|analy|audit|contrôle|controle/i.test(value)){show('quality');return}
    if(/répét|repet|coach/i.test(value)){show('coach');return}
-   const c=Q.command(value);
-   if(c){propose(c,'Retouche proposée sur la page active : '+value);return}
+   const plan=Q.plan(value,doc.pages,doc.active,selected,measureTextBlock);
+   if(plan&&proposePlan(plan,'Proposition pour '+(plan.scope.length>1?'le document':'la page active')+'.'))return;
    if(enabledAI){say('Analyse locale en cours…');try{
     const res=await fetch('./api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:value,page:summaryPage(current()),history:conversation.slice(-6)}),signal:AbortSignal.timeout(95000)});
     if(!res.ok)throw Error('Service local indisponible');const a=await res.json();say(a.reply||'Réponse vide.');
     const allowed=['background','color','center','titleSize'];if(allowed.includes(a.command?.type)){
      const c=a.command;if((['background','color'].includes(c.type)&&/^#[0-9a-f]{6}$/i.test(c.value))||c.type==='center'||(c.type==='titleSize'&&[1.15,.87].includes(c.value)))propose(c,'Modification proposée par le modèle local.');
     }
-   }catch(e){say('IA locale indisponible. Les commandes simples restent actives.')}}else say('Commande non reconnue. Essayez « centrer », « couleur #155EEF », « titre plus grand » ou « contrôle qualité ».');
+   }catch(e){say('IA locale indisponible. Les commandes simples restent actives.')}}else say('Je ne sais pas encore appliquer cette demande. Essayez « rends cette page plus professionnelle », « améliore le contraste », « fond sombre » ou « agrandis le titre ». Pour une couleur précise, sélectionnez un texte puis indiquez « couleur #155EEF ».');
   }
-  controls.append(action('Envoyer',send));micButton(body,input);
+  controls.append(action('Envoyer',send));
+  const suggestions=make('div',null,'companion-suggestions');
+  for(const s of ['Rends cette page plus professionnelle','Améliore le contraste','Agrandis le titre','Fond sombre']){
+   suggestions.append(action(s,()=>{input.value=s;send()}));
+  }
+  body.append(suggestions);micButton(body,input);
   body.append(action('Lire la dernière réponse',()=>{
    const last=[...conversation].reverse().find(x=>x.who==='Studio');if(!last||!('speechSynthesis' in window))return;
    const voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('fr'));
