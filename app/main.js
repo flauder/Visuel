@@ -1,16 +1,17 @@
 /* Studio Exécutif PWA — Main controller (Mobile + PC, 3 free Voice Modes, Gemini DA + Local Fallback). */
 
 import { isVoiceSupported, createDictation, speak, stopSpeaking, detectVoiceCommand } from './voice.js';
-import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, searchFreePhotosMulti, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
+import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, verifyImageWithGemini, generateFreeImagePollinations, searchFreePhotosMulti, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
 import { renderSlideToCanvas, clearImgCache, THEMES, VISUAL_STYLES, FONT_STYLES, BG_TEXTURES, CORNER_STYLES, SLIDE_KINDS, getDefaultChartData } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
 import { saveProjectState, loadProjectState, compressImageDataUrl } from './storage.js';
 import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, safeJsonParse, MAX_IMPORTED_SLIDES } from './engine/normalize.js';
-import { preloadLexicon } from './engine/semantic.js';
+import { preloadLexicon, hashSlideText } from './engine/semantic.js';
 import { analyzeDeck } from './engine/narrative.js';
 import { preloadMetaphors, generateConceptsForDeck } from './engine/creative.js';
-import { getUniverse, familyToKind } from './engine/layout.js';
+import { getUniverse, familyToKind, computeSlideLayout } from './engine/layout.js';
+import { selectBestImage, isImageStale, computeAspectRatioForBox } from './engine/visual.js';
 
 preloadLexicon().catch(() => {});
 preloadMetaphors().catch(() => {});
@@ -166,6 +167,9 @@ function renderMissingBox(s) {
   const actions = $('missing-actions');
   if (!box || !actions || !s) return;
   const missing = [];
+  if (isImageStale(s)) {
+    missing.push({ act: 'add-photo', label: '⚠ Image à mettre à jour' });
+  }
   if (!s.image && !NON_IMAGE_KINDS.includes(s.kind)) {
     missing.push({ act: 'add-photo', label: '+ Choisir une photo' });
     missing.push({ act: 'to-radar', label: '+ Mettre un Radar' });
@@ -537,7 +541,9 @@ function setProjectSwitchLocked(locked) {
 
 async function generateAllMissingImages() {
   if (state.generating) return;
-  const targets = state.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.image && !NON_IMAGE_KINDS.includes(s.kind));
+  const targets = state.slides
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => !s.image && !NON_IMAGE_KINDS.includes(s.kind) && s.imageMeta?.chosenBy !== 'user');
   if (!targets.length) { setStatus('stage3-status', 'Toutes les images sont déjà prêtes !', 'ok'); return; }
   const useGemini = !!getGeminiKey();
   const providerLabel = useGemini ? 'Gemini' : 'Photothèque libre (sans clé)';
@@ -554,27 +560,63 @@ async function generateAllMissingImages() {
   try {
     for (const { s, i } of targets) {
       if (state.stopRequested || genAbort.signal.aborted || deckVersion !== myDeckVersion) break;
-      const prompt = (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
+      const activeConcept = Array.isArray(s.concepts) ? (s.concepts[s.conceptChosen?.index ?? 0] || s.concepts[0]) : null;
+      const layout = computeSlideLayout(s, state.format, state.universeId);
+      const prompt = activeConcept?.imagePrompt || (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
       s.imagePrompt = prompt;
       $('gen-progress-text').textContent = `Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
       $('gen-progress-fill').style.width = `${Math.round((done / targets.length) * 100)}%`;
       s.loading = true;
       if (state.active === i) await renderSlideToCanvas($('slide-canvas'), s, i, state.slides.length, meta());
       try {
-        let imgData = null;
         if (useGemini) {
-          const ratio = state.format === '16:9' ? '16:9' : '4:5';
-          imgData = await generateImageWithGemini(prompt, genAbort.signal, ratio);
+          const ratio = computeAspectRatioForBox(layout.imageBox);
+          let curPrompt = prompt;
+          let imgData = null;
+          let check = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            imgData = await generateImageWithGemini(curPrompt, genAbort.signal, ratio);
+            check = await verifyImageWithGemini(imgData, s.analysis?.keyMessage || s.title, genAbort.signal);
+            if (!check || check.score >= 7 || !check.correctedPrompt) break;
+            curPrompt = check.correctedPrompt;
+          }
+          if (deckVersion !== myDeckVersion || state.slides[i] !== s) break;
+          s.image = await compressImageDataUrl(imgData);
+          if (check?.focal) s.layout = { ...(s.layout || {}), focal: check.focal, chosenBy: 'auto' };
+          s.imageMeta = {
+            source: 'gemini',
+            creator: 'Gemini',
+            license: 'IA',
+            sourceUrl: '',
+            score: check ? Number((check.score / 10).toFixed(2)) : 0.8,
+            verified: !!check,
+            textHash: hashSlideText(s),
+            chosenBy: 'auto'
+          };
         } else {
-          const q = (s.title || state.theme || 'modern office workspace').replace(/\n/g, ' ');
-          const photos = await searchFreePhotosMulti(q, i, genAbort.signal);
-          if (!photos.length) throw new Error('Aucune photo libre trouvée pour cette slide.');
-          const pick = photos[0];
-          imgData = await urlToSafeDataUrl(pick.url, pick.thumb, genAbort.signal);
-          if (!imgData) throw new Error('Impossible de télécharger cette photo libre (CORS/réseau).');
+          const sel = await selectBestImage(activeConcept || { visualQuery: s.analysis?.visualQuery || '' }, s.analysis || {}, layout, {
+            fetchCandidates: q => searchFreePhotosMulti(q, 0, genAbort.signal),
+            downloadSafe: (u, t) => urlToSafeDataUrl(u, t, genAbort.signal)
+          });
+          if (deckVersion !== myDeckVersion || state.slides[i] !== s) break;
+          if (!sel.ok && sel.fallbackConceptC) {
+            // EF-18.2: below 0.3 relevance threshold -> switch to Concept C (no photo)
+            s.kind = 'typo';
+            if (Array.isArray(s.concepts) && s.concepts[2]) {
+              s.conceptChosen = { index: 2, chosenBy: 'auto' };
+              s.why = s.concepts[2].why;
+            }
+            s.loading = false;
+            done++;
+            setStatus('stage3-status', `Page ${i + 1} : ${sel.message}`, '');
+            if (state.active === i) await renderStudio(false);
+            await updateSingleThumb(i);
+            saveLocal(true);
+            continue;
+          }
+          s.image = await compressImageDataUrl(sel.dataUrl);
+          s.imageMeta = { ...sel.imageMeta, textHash: hashSlideText(s) };
         }
-        if (deckVersion !== myDeckVersion || state.slides[i] !== s) break;
-        s.image = await compressImageDataUrl(imgData);
         s.loading = false;
         done++;
         if (state.active === i) await renderSlideToCanvas($('slide-canvas'), s, i, state.slides.length, meta());
@@ -601,7 +643,7 @@ async function generateAllMissingImages() {
     setTimeout(() => $('gen-progress-card').classList.add('hidden'), 800);
   }
   if (deckVersion === myDeckVersion && done === targets.length) {
-    setStatus('stage3-status', `${done} visuels générés (${providerLabel}) ! Votre support est prêt à exporter.`, 'ok');
+    setStatus('stage3-status', `${done} slides traitées (${providerLabel}) ! Votre support est prêt à exporter.`, 'ok');
     speak('Vos visuels sont prêts. Vous pouvez exporter en PDF ou répéter avec le Coach vocal.', state.voiceReadout);
   }
 }

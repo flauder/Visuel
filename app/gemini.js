@@ -370,9 +370,10 @@ export async function generateFreeImagePollinations(prompt, seed = Math.floor(Ma
   }
 }
 
-/* 100% free commercial-use stock photo search with NO API key (Openverse photographs only) */
+/* 100% free commercial-use stock photo search with NO API key (Openverse photographs only, EF-16.1) */
 export async function searchOpenversePhotos(query, signal = null) {
-  const q = String(query || 'office workspace').trim().slice(0, 80);
+  const q = String(query || '').trim().slice(0, 80);
+  if (!q) return [];
   const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=12&license_type=commercial&category=photograph&mature=false`;
   const linked = createLinkedAbort(12000, signal);
   try {
@@ -380,8 +381,15 @@ export async function searchOpenversePhotos(query, signal = null) {
     if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
     const data = await res.json();
     return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({
+      source: 'openverse',
       thumb: r.thumbnail || r.url,
       url: r.url || r.thumbnail,
+      sourceUrl: r.foreign_landing_url || r.url || '',
+      title: String(r.title || ''),
+      tags: Array.isArray(r.tags) ? r.tags.map(t => t?.name || String(t || '')).filter(Boolean) : [],
+      description: String(r.attribution || r.title || ''),
+      width: Number(r.width || 0),
+      height: Number(r.height || 0),
       creator: r.creator || 'Openverse',
       license: (r.license || 'CC').toUpperCase()
     }));
@@ -394,10 +402,11 @@ export async function searchOpenversePhotos(query, signal = null) {
   }
 }
 
-/* 100% free Wikimedia Commons real-photo search (no API key, no 45s limit, CORS origin=*) */
+/* 100% free Wikimedia Commons real-photo search (no API key, CORS origin=*, EF-16.1) */
 export async function searchWikimediaPhotos(query, signal = null) {
-  const q = String(query || 'office workspace').trim().slice(0, 80);
-  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=15&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1080&format=json&origin=*`;
+  const q = String(query || '').trim().slice(0, 80);
+  if (!q) return [];
+  const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=12&prop=imageinfo&iiprop=url|mime|size|extmetadata&iiurlwidth=1080&format=json&origin=*`;
   const linked = createLinkedAbort(12000, signal);
   try {
     const res = await fetch(url, { signal: linked.signal });
@@ -405,14 +414,28 @@ export async function searchWikimediaPhotos(query, signal = null) {
     const data = await res.json();
     const pages = Object.values(data?.query?.pages || {});
     return pages
-      .map(p => p.imageinfo?.[0])
-      .filter(info => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
-      .map(info => ({
-        thumb: info.thumburl || info.url,
-        url: info.thumburl || info.url,
-        creator: 'Wikimedia Commons',
-        license: 'LIBRE'
-      }));
+      .map(p => ({ page: p, info: p.imageinfo?.[0] }))
+      .filter(({ info }) => info && /^image\/(jpeg|webp|png)$/i.test(info.mime || '') && (info.width || 0) >= 500 && (info.thumburl || info.url))
+      .map(({ page, info }) => {
+        const ext = info.extmetadata || {};
+        const stripHtml = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const lic = stripHtml(ext.LicenseShortName?.value || 'CC-BY-SA');
+        const artist = stripHtml(ext.Artist?.value || 'Wikimedia Commons').slice(0, 60);
+        const desc = stripHtml(ext.ImageDescription?.value || page.title || '').slice(0, 220);
+        return {
+          source: 'wikimedia',
+          thumb: info.thumburl || info.url,
+          url: info.thumburl || info.url,
+          sourceUrl: info.descriptionurl || info.url || '',
+          title: String(page.title || '').replace(/^File:/i, ''),
+          tags: stripHtml(ext.Categories?.value || '').split('|').filter(Boolean),
+          description: desc,
+          width: Number(info.width || 0),
+          height: Number(info.height || 0),
+          creator: artist || 'Wikimedia Commons',
+          license: lic || 'CC-BY-SA'
+        };
+      });
   } catch (e) {
     if (linked.isExternalAbort()) { const err = new Error('Recherche annulée.'); err.name = 'AbortError'; throw err; }
     if (e?.name === 'AbortError') throw new Error('Délai dépassé sur Wikimedia Commons.');
@@ -430,14 +453,13 @@ async function queryBothPhotoAPIs(q, signal = null) {
   return { items: out, allFailed: ov.status === 'rejected' && wm.status === 'rejected', err: ov.reason || wm.reason };
 }
 
-/* Combined instant free photo search with smart 2-word extraction + guaranteed fallback */
-export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0, signal = null) {
+/* EF-15 / EF-16: Photo search strictly from concept visualQuery (no generic FALLBACK_QUERIES) */
+export async function searchFreePhotosMulti(rawQuery, _unusedIdx = 0, signal = null) {
   const kw = extractVisualKeywords(rawQuery);
   const candidates = [];
   if (kw) candidates.push(kw);
   const firstWord = kw.split(' ')[0];
   if (firstWord && firstWord !== kw) candidates.push(firstWord);
-  candidates.push(FALLBACK_QUERIES[Math.abs(fallbackIndex) % FALLBACK_QUERIES.length]);
 
   let lastErr = null;
   for (const q of candidates) {
@@ -448,6 +470,51 @@ export async function searchFreePhotosMulti(rawQuery, fallbackIndex = 0, signal 
   }
   if (lastErr) throw lastErr;
   return [];
+}
+
+/* EF-17: Visual verification with Gemini (returns { score: 0-10, reason, correctedPrompt, focal }) */
+export async function verifyImageWithGemini(imageDataUrl, slideText, signal = null) {
+  const key = getGeminiKey();
+  if (!key || !String(imageDataUrl || '').startsWith('data:image/')) return null;
+  const m = String(imageDataUrl).match(/^data:(image\/[a-z+]+);base64,(.+)$/i);
+  if (!m) return null;
+  const linked = createLinkedAbort(25000, signal);
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            { text: `Évalue l'adéquation entre cette image et le texte de slide : "${String(slideText || '').slice(0, 180)}". Réponds UNIQUEMENT en JSON : {"score":0-10,"reason":"...","correctedPrompt":"prompt EN amélioré si score<7","focal":{"fx":0.5,"fy":0.4}}` },
+            { inlineData: { mimeType: m[1], data: m[2] } }
+          ]
+        }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 }
+      }),
+      signal: linked.signal
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    const match = text.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    const parsed = safeJsonParse(match[0], 'Vérification visuelle Gemini');
+    const score = Math.max(0, Math.min(10, Number(parsed.score)));
+    if (!Number.isFinite(score)) return null;
+    return {
+      score,
+      reason: String(parsed.reason || ''),
+      correctedPrompt: String(parsed.correctedPrompt || ''),
+      focal: parsed.focal && typeof parsed.focal.fx === 'number' && typeof parsed.focal.fy === 'number'
+        ? { fx: Math.max(0, Math.min(1, parsed.focal.fx)), fy: Math.max(0, Math.min(1, parsed.focal.fy)) }
+        : null
+    };
+  } catch {
+    return null;
+  } finally {
+    linked.cleanup();
+  }
 }
 
 async function fetchCorsImageDataUrl(url, signal = null) {
