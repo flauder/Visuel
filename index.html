@@ -80,12 +80,33 @@
           </select>
         </div>
         <div>
-          <p class="field-label">Auditoire</p>
+          <p class="field-label">Public (facultatif)</p>
           <div class="pill-row" id="pills-audience">
-            <button type="button" class="pill" data-val="Dirigeants et décideurs" aria-pressed="true">Dirigeants</button>
-            <button type="button" class="pill" data-val="Clients et prospects" aria-pressed="false">Clients</button>
-            <button type="button" class="pill" data-val="Grand public LinkedIn" aria-pressed="false">Grand public</button>
-            <button type="button" class="pill" data-val="Équipe interne" aria-pressed="false">Équipe</button>
+            <button type="button" class="pill" data-val="Dirigeants" aria-pressed="true">Dirigeants</button>
+            <button type="button" class="pill" data-val="Professionnels" aria-pressed="false">Professionnels</button>
+            <button type="button" class="pill" data-val="Artisans" aria-pressed="false">Artisans</button>
+            <button type="button" class="pill" data-val="Clients" aria-pressed="false">Clients</button>
+            <button type="button" class="pill" data-val="Équipes internes" aria-pressed="false">Équipes internes</button>
+            <button type="button" class="pill" data-val="Étudiants" aria-pressed="false">Étudiants</button>
+            <button type="button" class="pill" data-val="Collégiens" aria-pressed="false">Collégiens</button>
+            <button type="button" class="pill" data-val="Grand public" aria-pressed="false">Grand public</button>
+            <button type="button" class="pill" data-val="Personnalisée" aria-pressed="false">Personnalisée</button>
+          </div>
+          <input id="audience-custom" class="txt mt-10 hidden" type="text" maxlength="80" placeholder="Précisez votre public (ex. pharmaciens, parents…)">
+        </div>
+        <div>
+          <p class="field-label">Objectif &amp; ton (1 clic, facultatif)</p>
+          <div class="pill-row" id="pills-objective">
+            <button type="button" class="pill" data-val="expliquer" aria-pressed="true">Expliquer</button>
+            <button type="button" class="pill" data-val="convaincre" aria-pressed="false">Convaincre</button>
+            <button type="button" class="pill" data-val="vendre" aria-pressed="false">Vendre</button>
+            <button type="button" class="pill" data-val="inspirer" aria-pressed="false">Inspirer</button>
+          </div>
+          <div class="pill-row mt-4" id="pills-tone">
+            <button type="button" class="pill" data-val="sobre" aria-pressed="true">Sobre</button>
+            <button type="button" class="pill" data-val="direct" aria-pressed="false">Direct</button>
+            <button type="button" class="pill" data-val="chaleureux" aria-pressed="false">Chaleureux</button>
+            <button type="button" class="pill" data-val="pédagogique" aria-pressed="false">Pédagogique</button>
           </div>
         </div>
         <div>
@@ -171,6 +192,7 @@
           <strong id="slide-counter" class="counter-txt">1 / 6</strong>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-next">Suivant →</button>
         </div>
+        <p id="slide-why" class="why-box"></p>
         <div class="thumbs" id="thumbs"></div>
         <p class="kbd-hint">Raccourcis PC : flèches ← / → pour naviguer entre les pages.</p>
       </div>

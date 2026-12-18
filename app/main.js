@@ -7,6 +7,10 @@ import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
 import { saveProjectState, loadProjectState, compressImageDataUrl } from './storage.js';
 import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, safeJsonParse, MAX_IMPORTED_SLIDES } from './engine/normalize.js';
+import { preloadLexicon } from './engine/semantic.js';
+import { analyzeDeck } from './engine/narrative.js';
+
+preloadLexicon().catch(() => {});
 
 const CHART_KINDS = ['radar', 'bar', 'line', 'donut'];
 const LIST_KINDS = ['pillars', 'timeline'];
@@ -32,7 +36,10 @@ function ensureImageKindForSlide(slide) {
 const state = {
   step: 1,
   idea: '',
-  audience: 'Dirigeants et décideurs',
+  audience: 'Dirigeants',
+  customAudience: '',
+  objective: 'expliquer',
+  tone: 'sobre',
   format: '4:5',
   pageCount: 'auto',
   imageStyle: 'photoreal',
@@ -194,16 +201,29 @@ function syncShapePills(kind) {
   });
 }
 
+function effectiveAudience() {
+  if (state.audience === 'Personnalisée' && (state.customAudience || '').trim()) {
+    return state.customAudience.trim();
+  }
+  return state.audience || 'Dirigeants';
+}
+
 function syncControlsFromState() {
   $('idea-input').value = state.idea || '';
   $('author-input').value = state.author || '';
   $('pages-select').value = String(state.pageCount || 'auto');
   const syncGroup = (id, val) => {
-    $(id).querySelectorAll('.pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
+    $(id)?.querySelectorAll('.pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === val)));
   };
   syncGroup('pills-format', state.format);
   syncGroup('pills-audience', state.audience);
+  syncGroup('pills-objective', state.objective);
+  syncGroup('pills-tone', state.tone);
   syncGroup('pills-style', state.imageStyle);
+  if ($('audience-custom')) {
+    $('audience-custom').value = state.customAudience || '';
+    $('audience-custom').classList.toggle('hidden', state.audience !== 'Personnalisée');
+  }
   syncThemePills();
   syncVStylePills();
   syncDesignPills();
@@ -487,6 +507,7 @@ async function renderStudio(rebuildThumbs = false) {
   $('edit-left').value = s.leftCol || '';
   $('edit-right').value = s.rightCol || '';
   $('edit-prompt').value = s.imagePrompt || '';
+  if ($('slide-why')) $('slide-why').textContent = s.why || '';
   renderMissingBox(s);
 
   await renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, meta());
@@ -593,25 +614,25 @@ function loadDemo() {
       'Testez l’onglet 4 « Coach Oral » pour chronométrer votre prise de parole à voix haute.'
     ]
   };
-  state.slides = [
+  state.slides = analyzeDeck([
     { kind: 'cover', title: 'Un chatbot répond.\nUn agent agit.', caption: 'Comment fonctionne un agent IA', leftCol: 'Le chatbot', rightCol: 'L’agent', visualMetaphor: 'Deux post-it côte à côte : liste non cochée vs "C\'est fait." coché en bleu.', imagePrompt: 'Top-down ultra photorealistic photo of two sticky notes on a warm cream desk, left white note with unchecked boxes, right yellow note with electric blue checkmarks, natural morning sunlight and soft plant shadow, editorial photography' },
     { kind: 'photo', title: 'Vous fixez l’objectif.\nIl choisit le chemin.', caption: 'Comme un robot laveur, il travaille dans les limites que vous fixez.', visualMetaphor: 'Robot aspirateur contournant un tapis avec une trajectoire bleu électrique.', imagePrompt: 'Ultra photorealistic sunlit Parisian living room with oak floor, sleek matte black robot vacuum moving around a beige rug, subtle electric blue navigation line along floor edge, 35mm architectural photography, no text' },
     { kind: 'pillars', title: 'Qu’y a-t-il\nsous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'], visualMetaphor: 'Grille 4 piliers pastel numérotés', imagePrompt: '' },
     { kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.', visualMetaphor: 'Schéma cycle bleu électrique Planifier → Agir → Vérifier → Corriger', imagePrompt: '' },
-    { kind: 'radar', title: 'Agent IA vs Manuel :\nl’écart sur 5 critères.', caption: 'Vous gagnez en vitesse et autonomie tout en gardant le contrôle humain.', chartData: 'Vitesse : 94 | 42\nQualité : 88 | 65\nCoût : 84 | 50\nAutonomie : 91 | 30\nContrôle : 95 | 75', visualMetaphor: 'Radar comparatif 5 axes', imagePrompt: '' },
-    { kind: 'metrics', title: 'Qu’est-ce que ça\nvous rapporte ?', caption: '30 minutes gagnées sur vos e-mails. À comparer au coût des tokens.', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', visualMetaphor: 'Deux chronomètres bleu nuit côte à côte à 45 min et 15 min.', imagePrompt: 'Minimalist 3D studio render of two matte deep navy analog stopwatches side by side on a warm cream stone surface, electric blue dials showing 45 minutes and 15 minutes, soft natural shadows' },
+    { kind: 'radar', title: 'Agent IA vs Manuel :\nl’écart sur 5 critères.', caption: 'Vous gagnez en vitesse et autonomie tout en gardant le contrôle humain.', chartData: 'Vitesse : 94 | 42\nQualité : 88 | 65\nCoût : 84 | 50\nAutonomie : 91 | 30\nContrôle : 95 | 75', dataSource: 'user', visualMetaphor: 'Radar comparatif 5 axes', imagePrompt: '' },
+    { kind: 'metrics', title: 'Qu’est-ce que ça\nvous rapporte ?', caption: '30 minutes gagnées sur vos e-mails. À comparer au coût des tokens.', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', dataSource: 'user', visualMetaphor: 'Deux chronomètres bleu nuit côte à côte à 45 min et 15 min.', imagePrompt: 'Minimalist 3D studio render of two matte deep navy analog stopwatches side by side on a warm cream stone surface, electric blue dials showing 45 minutes and 15 minutes, soft natural shadows' },
     { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Post-it jaune entouré de 4 tâches automatisables sur mur crème.', imagePrompt: 'Ultra photorealistic warm cream wall with sunlit plant shadows, minimalist arrangement of one large yellow sticky note surrounded by four small pastel blue and cream blank sticky notes, clean studio photo, no text' }
-  ];
+  ], { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone });
   state.active = 0;
   saveLocal(true);
   renderDaBox();
   goStep(3);
-  setStatus('stage3-status', 'Exemple chargé (7 pages) ! Changez de style, de forme visuelle (15 choix) ou cliquez « 🖼 Photos auto » (sans clé).', 'ok');
+  setStatus('stage3-status', 'Exemple chargé (7 pages) !', 'ok');
 }
 
 /* ---------- Init & Event Bindings ---------- */
 function bindPills(id, cb) {
-  $(id).addEventListener('click', e => {
+  $(id)?.addEventListener('click', e => {
     const b = e.target.closest('.pill'); if (!b) return;
     $(id).querySelectorAll('.pill').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     cb(b.dataset.val);
@@ -629,9 +650,16 @@ if (!isVoiceSupported()) {
   $('btn-coach-rec').textContent = '🎙 Micro non supporté sur ce navigateur';
 }
 
-bindPills('pills-audience', v => { state.audience = v; saveLocal(); });
+bindPills('pills-audience', v => {
+  state.audience = v;
+  if ($('audience-custom')) $('audience-custom').classList.toggle('hidden', v !== 'Personnalisée');
+  saveLocal();
+});
+bindPills('pills-objective', v => { state.objective = v; saveLocal(); });
+bindPills('pills-tone', v => { state.tone = v; saveLocal(); });
 bindPills('pills-format', v => { state.format = v; saveLocal(); });
 bindPills('pills-style', v => { state.imageStyle = v; saveLocal(); });
+$('audience-custom')?.addEventListener('input', e => { state.customAudience = e.target.value; saveLocal(); });
 $('pages-select').addEventListener('change', e => { state.pageCount = e.target.value === 'auto' ? 'auto' : (Number(e.target.value) || 'auto'); saveLocal(); });
 $('idea-input').addEventListener('input', e => { state.idea = e.target.value; saveLocal(); });
 $('author-input').addEventListener('input', e => { state.author = e.target.value.trim(); saveLocal(); });

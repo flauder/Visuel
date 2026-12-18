@@ -303,6 +303,8 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
 
 .save-hint{display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-top:8px;min-height:16px}
 .save-hint.warn{color:var(--warn)}
+.why-box{width:100%;max-width:540px;margin:0;padding:10px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line);font-size:12.5px;line-height:1.45;color:var(--muted)}
+.why-box:empty{display:none}
 
 /* Per-slide missing-element coach box */
 .missing-box{

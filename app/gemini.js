@@ -3,6 +3,7 @@
  */
 
 import { normalizeDeckPayload, safeJsonParse, MAX_GENERATED_SLIDES } from './engine/normalize.js';
+import { analyzeDeck } from './engine/narrative.js';
 
 const KEY_STORAGE = 'studio.geminiKey';
 const LEGACY_KEYS = ['studio.da.geminiKey', 'studio.v4.geminiKey', 'studio-executif-gemini-key'];
@@ -66,9 +67,9 @@ export function setGeminiKey(val) {
   } catch {}
 }
 
-export async function analyzeWithDA({ idea, audience, format, pageCount, imageStyle, refineNote = '', currentSlides = [] }) {
+export async function analyzeWithDA({ idea, audience = 'Dirigeants', objective = 'expliquer', tone = 'sobre', format, pageCount, imageStyle, refineNote = '', currentSlides = [] }) {
   const key = getGeminiKey();
-  if (!key) return generateLocalStoryboard({ idea, audience, format, pageCount, imageStyle });
+  if (!key) return generateLocalStoryboard({ idea, audience, objective, tone, format, pageCount, imageStyle });
 
   const styleDesc = STYLE_PROMPTS[imageStyle] || STYLE_PROMPTS.photoreal;
   const isAuto = pageCount === 'auto';
@@ -81,33 +82,42 @@ export async function analyzeWithDA({ idea, audience, format, pageCount, imageSt
   const pageRules = isOnePage
     ? `- Crée EXACTEMENT 1 seule slide autonome et complète (pas de pagination).
 - Si le sujet compare plusieurs options, outils, piliers ou étapes, utilise kind="infographic" avec "columns" (4 objets { "name", "tag", "items": ["Point 1", "Point 2", "Point 3"], "ideal": "Idéal pour : ..." }) et "quote".
-- Sinon, utilise kind="photo" ou kind="metrics".`
-    : `- Si tu crées 1 page : kind="infographic" ou "photo"/"metrics"/"radar"/"bar".
+- Sinon, utilise kind="photo" ou kind="metrics" (uniquement si l'utilisateur a fourni des chiffres).`
+    : `- Si tu crées 1 page : kind="infographic", "photo", ou graphique UNIQUEMENT si l'utilisateur a fourni des chiffres.
 - Si tu crées plusieurs pages : Slide 1 DOIT avoir kind="cover", dernière slide DOIT avoir kind="closing" avec title="À vous de jouer." (ou question forte), caption="Répondez en commentaire.".
-- Varie les slides intermédiaires : "photo" (métaphores visuelles fortes), au moins 1 "metrics" ou "split" (comparaison frappante), des graphiques ("radar", "bar", "line", "donut" avec "chartData"), et éventuellement "cycle", "timeline", "pillars" ou "quote".`;
+- INTERDICTION ABSOLUE D'INVENTER DES CHIFFRES : n'utilise "metrics", "radar", "bar", "line", "donut" que si l'utilisateur fournit des données chiffrées. Sinon utilise "photo", "photo-round", "typo", "split", "pillars", "cycle", "timeline", "quote".`;
 
-  const sys = `Tu es un Directeur Artistique éditorial d'exception (style ivoire #FAF7F2, bleu nuit #0A1130, bleu électrique #155EEF).
-Tu conçois : ${formatInstruction}, pour l'auditoire "${audience}", style visuel "${imageStyle}".
+  const sys = `Tu es un Directeur Artistique éditorial d'exception.
+Tu conçois : ${formatInstruction}, pour le public "${audience}", objectif "${objective}", ton "${tone}", style visuel "${imageStyle}".
 
 Renvoie UNIQUEMENT un objet JSON valide (sans markdown) :
 {
   "summary": "1 phrase directe et encourageante sur le potentiel du sujet.",
   "spokenReply": "2 phrases naturelles à lire à voix haute à l'utilisateur pour lui expliquer ton choix de structure et ce qui peut encore renforcer le message.",
-  "tips": ["Conseil concret 1 (chiffre, exemple, contraste).", "Conseil concret 2.", "Conseil concret 3."],
+  "tips": ["Conseil concret 1.", "Conseil concret 2.", "Conseil concret 3."],
   "theme": "Sous-titre court (3 à 6 mots)",
   "slides": [
     {
-      "kind": "cover | photo | metrics | radar | bar | line | donut | split | cycle | timeline | pillars | quote | infographic | closing",
+      "kind": "cover | photo | photo-round | typo | metrics | radar | bar | line | donut | split | cycle | timeline | pillars | quote | infographic | closing",
       "title": "Titre percutant en 2 lignes max (6 à 10 mots)",
       "caption": "Conclusion courte en bas de slide (1 à 2 lignes)",
-      "leftCol": "Optionnel : '45 min | Sans agent' ou 'Le chatbot'",
-      "rightCol": "Optionnel : '15 min | Avec agent' ou 'L\\'agent'",
-      "chartData": "Optionnel si kind in [radar,bar,line,donut] : lignes 'Libellé : Valeur' ou 'Libellé : Val1 | Val2'",
+      "intent": "Accroche | Comparaison | Explication | Statistique | Processus | Citation | Métaphore | Démonstration | Appel à l'action",
+      "secondaryIntent": "Intention secondaire ou null",
+      "keyMessage": "Message essentiel en 1 phrase",
+      "subject": "Sujet principal",
+      "action": "Verbe d'action",
+      "visualQuery": "2 à 3 noms concrets en anglais",
+      "scene": "Une phrase en anglais décrivant précisément la scène visuelle",
+      "narrativeRole": "accroche | problème | explication | illustration | démonstration | preuve | respiration | synthèse | appel à l'action",
+      "why": "1 phrase justifiant le choix graphique au regard du message, du public et de l'objectif",
+      "leftCol": "Optionnel",
+      "rightCol": "Optionnel",
+      "chartData": "Optionnel UNIQUEMENT si l'utilisateur a fourni des chiffres",
       "pillars": ["Optionnel si kind in [pillars,timeline] : 4 points 'Titre | explication'"],
       "columns": [{"name":"Option","tag":"Sous-titre","items":["Point 1","Point 2","Point 3"],"ideal":"Idéal pour : ..."}],
       "quote": "Optionnel si kind in [quote,infographic]",
       "visualMetaphor": "Métaphore visuelle concrète en français",
-      "imagePrompt": "Prompt ANGLAIS soigné (horizontal), métaphore concrète (zéro cliché abstrait), cohérent avec : ${styleDesc}"
+      "imagePrompt": "Prompt ANGLAIS soigné (horizontal), métaphore concrète, cohérent avec : ${styleDesc}"
     }
   ]
 }
@@ -119,18 +129,18 @@ ${pageRules}
     ? `Sujet initial :\n${idea}\n\nPlan actuel :\n${JSON.stringify(currentSlides.map(s => ({ kind: s.kind, title: s.title, caption: s.caption })))}\n\nAjustement demandé :\n${refineNote}`
     : `Idée de l'utilisateur :\n${idea}`;
 
-async function fetchWithTimeout(url, options, ms = 35000) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), ms);
-  try {
-    return await fetch(url, { ...options, signal: ctrl.signal });
-  } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Délai dépassé : Gemini met trop de temps à répondre.');
-    throw e;
-  } finally {
-    clearTimeout(timer);
+  async function fetchWithTimeout(url, options, ms = 35000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    try {
+      return await fetch(url, { ...options, signal: ctrl.signal });
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('Délai dépassé : Gemini met trop de temps à répondre.');
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-}
 
   const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent`, {
     method: 'POST',
@@ -152,7 +162,13 @@ async function fetchWithTimeout(url, options, ms = 35000) {
   if (!match) throw new Error('Format JSON inattendu renvoyé par Gemini.');
   const parsed = safeJsonParse(match[0], 'Réponse DA Gemini');
   const normalized = normalizeDeckPayload(parsed, { maxSlides: MAX_GENERATED_SLIDES, label: 'Réponse DA Gemini' });
-  return { ...normalized, mode: 'gemini' };
+  const enrichedSlides = analyzeDeck(normalized.slides, {
+    theme: parsed.theme || idea.slice(0, 48),
+    audience,
+    objective,
+    tone
+  });
+  return { ...normalized, slides: enrichedSlides, mode: 'gemini' };
 }
 
 export async function generateImageWithGemini(prompt, signal = null, aspectRatio = '16:9') {
@@ -526,81 +542,89 @@ export async function urlToSafeDataUrl(url, fallbackThumb = '', signal = null) {
 }
 
 /* 100% free local deterministic fallback when no Gemini API key is configured */
-export function generateLocalStoryboard({ idea, audience, pageCount, imageStyle }) {
+export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objective = 'expliquer', tone = 'sobre', pageCount, imageStyle }) {
   const raw = String(idea || '').trim();
   const lines = raw.split(/\n+/).map(s => s.trim()).filter(Boolean);
   const title = (lines[0] || 'Votre idée structurée.').slice(0, 72);
   const points = lines.slice(1);
   const styleDesc = STYLE_PROMPTS[imageStyle] || STYLE_PROMPTS.photoreal;
+  const ctx = { theme: title.slice(0, 48), audience, objective, tone };
 
   if (Number(pageCount) === 1) {
+    const rawSlides = [{
+      kind: 'infographic',
+      title,
+      caption: points[0] || 'Comparez chaque levier sur vos usages réels avant de décider.',
+      quote: 'La clarté d’exécution fait toujours la différence.',
+      columns: [0, 1, 2, 3].map(i => ({
+        name: points[i] ? points[i].split(':')[0].slice(0, 26) : `Pilier ${i + 1}`,
+        tag: ['Diagnostic', 'Méthode', 'Exécution', 'Résultat'][i],
+        items: [points[i] || `Point concret ${i + 1}`, 'Action mesurable', 'Mise en œuvre simple'],
+        ideal: 'Idéal pour : ' + audience.toLowerCase() + '.'
+      })),
+      visualMetaphor: 'Infographie comparative 4 colonnes',
+      imagePrompt: ''
+    }];
     return {
       mode: 'local',
       theme: title.slice(0, 42),
       summary: 'Mode local actif (sans clé Gemini) : une infographie 1 page prête à personnaliser.',
-      spokenReply: 'J’ai préparé une infographie complète sur une seule page en mode local. Ajoutez votre clé gratuite Gemini si vous voulez que je rédige et génère les photos automatiquement.',
+      spokenReply: 'J’ai préparé une infographie complète sur une seule page en mode local.',
       tips: [
-        'Ajoutez un chiffre clé concret pour ancrer votre promesse.',
-        'Précisez un exemple terrain adapté à votre auditoire (' + audience + ').',
-        'Renseignez votre clé gratuite Gemini (en haut à droite) pour générer des visuels ultra-réalistes.'
+        'Précisez un exemple terrain adapté à votre public (' + audience + ').',
+        'Ajoutez vos propres chiffres réels si vous souhaitez intégrer un graphique.',
+        'Renseignez votre clé gratuite Gemini (en haut à droite) pour enrichir la rédaction.'
       ],
-      slides: [{
-        kind: 'infographic',
-        title,
-        caption: points[0] || 'Comparez chaque levier sur vos usages réels avant de décider.',
-        quote: 'La clarté d’exécution fait toujours la différence.',
-        columns: [0, 1, 2, 3].map(i => ({
-          name: points[i] ? points[i].split(':')[0].slice(0, 26) : `Pilier ${i + 1}`,
-          tag: ['Diagnostic', 'Méthode', 'Exécution', 'Résultat'][i],
-          items: [points[i] || `Point concret ${i + 1}`, 'Action mesurable', 'Gain immédiat'],
-          ideal: 'Idéal pour : ' + audience.toLowerCase() + '.'
-        })),
-        visualMetaphor: 'Infographie comparative 4 colonnes pastel',
-        imagePrompt: ''
-      }]
+      slides: analyzeDeck(rawSlides, ctx)
     };
   }
 
   const target = pageCount === 'auto' ? Math.max(5, Math.min(8, points.length + 3)) : Math.max(3, Number(pageCount) || 6);
-  const slides = [{
+  const rawSlides = [{
     kind: 'cover', title, caption: 'Synthèse structurée pour ' + audience,
-    leftCol: 'Aujourd’hui', rightCol: 'Demain',
-    visualMetaphor: 'Scène d’ouverture contrastée illustrant le sujet',
+    leftCol: '', rightCol: '',
+    visualMetaphor: 'Scène d’ouverture illustrant le sujet',
     imagePrompt: `${styleDesc}. Visual metaphor for: ${title}`, image: ''
   }];
   const midCount = target - 2;
-  const kinds = ['photo', 'radar', 'pillars', 'bar', 'cycle', 'line', 'donut'];
+  // Rule 10: NEVER invent chart/metrics slides when user gave no numbers
+  const kindsNoData = ['photo', 'photo-round', 'pillars', 'split', 'timeline', 'cycle', 'quote'];
   for (let i = 0; i < midCount; i++) {
-    const k = kinds[i % kinds.length];
-    const txt = points[i] || `Point clé n°${i + 1} de votre démonstration.`;
-    slides.push({
+    const txt = points[i] || `Point clé n°${i + 1} : ${title}`;
+    const k = kindsNoData[i % kindsNoData.length];
+    rawSlides.push({
       kind: k,
       title: txt.split(':')[0].slice(0, 62),
       caption: txt,
-      leftCol: k === 'metrics' ? 'Avant | Processus manuel' : '',
-      rightCol: k === 'metrics' ? 'Après | Gain mesuré' : '',
-      pillars: k === 'pillars' ? [0, 1, 2, 3].map(j => `${j + 1}. ${points[j] ? points[j].slice(0, 36) : 'Point clé ' + (j + 1)}`) : [],
-      visualMetaphor: k === 'cycle' ? 'Schéma cycle bleu électrique' : `Illustration concrète : ${txt.slice(0, 70)}`,
-      imagePrompt: (k === 'cycle' || k === 'pillars') ? '' : `${styleDesc}. Subject: ${txt.slice(0, 140)}`,
+      leftCol: k === 'split' ? 'Situation actuelle' : '',
+      rightCol: k === 'split' ? 'Approche proposée' : '',
+      pillars: (k === 'pillars' || k === 'timeline')
+        ? [0, 1, 2, 3].map(j => `${j + 1}. ${points[j] ? points[j].slice(0, 36) : 'Étape ' + (j + 1)}`)
+        : [],
+      quote: k === 'quote' ? txt : '',
+      visualMetaphor: k === 'cycle' ? 'Schéma cycle en 4 étapes' : `Illustration concrète : ${txt.slice(0, 70)}`,
+      imagePrompt: (k === 'cycle' || k === 'pillars' || k === 'timeline' || k === 'quote') ? '' : `${styleDesc}. Subject: ${txt.slice(0, 140)}`,
       image: ''
     });
   }
-  slides.push({
+  rawSlides.push({
     kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.',
     visualMetaphor: 'Scène finale engageante invitant à l’action',
-    imagePrompt: `${styleDesc}. Minimalist warm cream wall with sunlit sticky notes, clean studio photo`, image: ''
+    imagePrompt: `${styleDesc}. Minimalist warm architectural composition, clean studio photo`, image: ''
   });
+
+  const enrichedSlides = analyzeDeck(rawSlides, ctx);
 
   return {
     mode: 'local',
     theme: title.slice(0, 42),
-    summary: `Plan local de ${slides.length} pages prêt (sans clé API). Ajoutez votre clé gratuite Gemini pour la rédaction DA + génération d’images automatique.`,
-    spokenReply: `J’ai structuré votre idée en ${slides.length} pages. Vous pouvez ajuster le storyboard, ou ajouter votre clé gratuite Gemini pour que je génère automatiquement toutes les illustrations.`,
+    summary: `Plan local de ${enrichedSlides.length} pages prêt (sans clé API), adapté au public ${audience}.`,
+    spokenReply: `J’ai structuré votre idée en ${enrichedSlides.length} pages pour votre public ${audience}.`,
     tips: [
-      'Précisez un chiffre clé concret (temps gagné, coût ou impact) pour la slide Chiffres clés.',
+      'Aucun chiffre n’a été inventé : ajoutez vos propres données si vous voulez un graphique.',
       'Adaptez chaque titre en 2 lignes maximum pour une lecture instantanée sur téléphone.',
       'Utilisez le mode Coach vocal (onglet 4) pour répéter votre présentation à voix haute.'
     ],
-    slides
+    slides: enrichedSlides
   };
 }
