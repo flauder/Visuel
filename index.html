@@ -317,14 +317,22 @@
             </div>
 
             <div class="ov-box">
-              <label class="field-label" for="ov-query">Choisir parmi plusieurs photos gratuites pour cette slide</label>
+              <label class="field-label" for="ov-query">Décrivez l’image que vous souhaitez pour cette slide</label>
               <div class="ov-search">
-                <input id="ov-query" class="txt" type="text" placeholder="Mot-clé (ex. bureau, équipe, robot, stratégie…)">
-                <button type="button" class="btn btn-blue btn-sm" id="btn-ov-search">🔍 Chercher</button>
+                <input id="ov-query" class="txt" type="text" placeholder="Ex : Une équipe de 4 agents IA robots dans un bureau moderne…">
+                <button type="button" class="btn btn-blue btn-sm" id="btn-free-ai">✨ Créer mon image IA</button>
               </div>
-              <div class="btn-row mt-4">
+              <div class="shape-pills mt-4" id="preset-pills">
+                <button type="button" class="shape-pill" data-preset="photo" aria-pressed="true">Photo 35mm</button>
+                <button type="button" class="shape-pill" data-preset="3d" aria-pressed="false">3D Studio</button>
+                <button type="button" class="shape-pill" data-preset="illustration" aria-pressed="false">Illustration DA</button>
+                <button type="button" class="shape-pill" data-preset="portrait" aria-pressed="false">Humain / Équipe</button>
+                <button type="button" class="shape-pill" data-preset="flatlay" aria-pressed="false">Bureau / Objets</button>
+                <button type="button" class="shape-pill" data-preset="abstract" aria-pressed="false">Abstrait Luxe</button>
+              </div>
+              <div class="btn-row mt-10">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-ov-search">🔍 Photos réelles</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-free-4">🖼 Photos auto</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-ai">🤖 1 image IA</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-regen-one">✨ Gemini</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-upload-one">📷 Importer</button>
               </div>
@@ -367,16 +375,8 @@
             </div>
 
             <details class="adv-box">
-              <summary>🎨 Prompt IA &amp; direction photo (optionnel)</summary>
+              <summary>🎨 Prompt IA enregistré pour cette slide (optionnel)</summary>
               <div class="stack-12 mt-10">
-                <div class="shape-pills" id="preset-pills">
-                  <button type="button" class="shape-pill" data-preset="photo" aria-pressed="true">Photo 35mm</button>
-                  <button type="button" class="shape-pill" data-preset="3d" aria-pressed="false">3D Studio</button>
-                  <button type="button" class="shape-pill" data-preset="portrait" aria-pressed="false">Humain / Équipe</button>
-                  <button type="button" class="shape-pill" data-preset="flatlay" aria-pressed="false">Bureau / Objets</button>
-                  <button type="button" class="shape-pill" data-preset="illustration" aria-pressed="false">Illustration DA</button>
-                  <button type="button" class="shape-pill" data-preset="abstract" aria-pressed="false">Abstrait Luxe</button>
-                </div>
                 <textarea id="edit-prompt" class="txt" rows="2" placeholder="Décrivez l’image souhaitée pour l’IA…"></textarea>
               </div>
             </details>

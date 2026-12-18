@@ -887,13 +887,15 @@ async function runFreeAiImage() {
   const targetIdx = state.active;
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
-  const prompt = $('edit-prompt').value.trim() || targetSlide.title || state.theme || 'modern office workspace';
+  const typed = $('ov-query').value.trim();
+  const prompt = typed || $('edit-prompt').value.trim() || targetSlide.title || state.theme || 'modern office workspace';
   targetSlide.imagePrompt = prompt;
+  $('edit-prompt').value = prompt;
   $('btn-free-ai').disabled = true;
   $('btn-free-4').disabled = true;
   targetSlide.loading = true;
   await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
-  setStatus('stage3-status', 'Génération de votre visuel IA gratuit (sans clé)…');
+  setStatus('stage3-status', `Création sur mesure de « ${prompt.slice(0, 48)} » (IA gratuite)…`);
   try {
     const seed = Math.floor(Math.random() * 999999);
     const imgData = await generateFreeImagePollinations(prompt, seed, state.imagePreset, 0);
@@ -902,7 +904,7 @@ async function runFreeAiImage() {
     if (state.active === targetIdx) await renderStudio(false);
     await updateSingleThumb(targetIdx);
     saveLocal(true);
-    setStatus('stage3-status', 'Visuel IA gratuit généré !', 'ok');
+    setStatus('stage3-status', 'Image IA sur mesure générée !', 'ok');
   } catch (e) {
     targetSlide.loading = false;
     if (state.active === targetIdx) await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
@@ -921,12 +923,14 @@ $('btn-regen-one').addEventListener('click', async () => {
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
   if (!getGeminiKey()) { $('key-dialog').returnValue = ''; $('key-dialog').showModal(); return; }
-  const prompt = $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${targetSlide.title}`;
+  const typed = $('ov-query').value.trim();
+  const prompt = typed || $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${targetSlide.title}`;
   targetSlide.imagePrompt = prompt;
+  $('edit-prompt').value = prompt;
   $('btn-regen-one').disabled = true;
   targetSlide.loading = true;
   await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
-  setStatus('stage3-status', 'Génération de l’image avec Gemini…');
+  setStatus('stage3-status', `Création sur mesure avec Gemini (« ${prompt.slice(0, 42)} »)…`);
   try {
     const imgData = await generateImageWithGemini(prompt);
     targetSlide.image = await compressImageDataUrl(imgData);
@@ -952,16 +956,16 @@ async function runOpenverseSearch(fromSlide = false) {
   $('ov-query').value = q;
   $('btn-ov-search').disabled = true;
   $('btn-free-4').disabled = true;
-  $('ov-msg').textContent = 'Recherche de plusieurs choix de photos gratuites…';
+  $('ov-msg').textContent = 'Recherche de photos réelles gratuites…';
   $('ov-msg').classList.remove('hidden');
   $('ov-grid').classList.add('hidden');
   try {
     const items = await searchFreePhotosMulti(q, state.active);
     if (!items.length) {
-      $('ov-msg').textContent = 'Aucune photo trouvée. Essayez un mot-clé simple (ex. bureau, équipe, robot).';
+      $('ov-msg').textContent = 'Aucune photo réelle trouvée. Cliquez sur « ✨ Créer mon image IA » pour la générer sur mesure !';
       return;
     }
-    $('ov-msg').textContent = `${items.length} choix gratuits pour cette slide — cliquez sur celui que vous préférez :`;
+    $('ov-msg').textContent = `${items.length} photos réelles libres — pour créer exactement votre scène, cliquez sur « ✨ Créer mon image IA » :`;
     $('ov-grid').innerHTML = items.map(it => `
       <button type="button" class="ov-item" data-url="${escapeHtml(it.url)}" data-thumb="${escapeHtml(it.thumb)}" title="${escapeHtml(it.creator)} (${escapeHtml(it.license)})">
         <img src="${escapeHtml(it.thumb)}" alt="" loading="lazy">
@@ -978,7 +982,7 @@ async function runOpenverseSearch(fromSlide = false) {
 }
 
 $('btn-ov-search').addEventListener('click', () => runOpenverseSearch(false));
-$('ov-query').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runOpenverseSearch(); } });
+$('ov-query').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runFreeAiImage(); } });
 $('ov-grid').addEventListener('click', async e => {
   const btn = e.target.closest('.ov-item');
   const targetIdx = state.active;

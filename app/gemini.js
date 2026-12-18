@@ -235,8 +235,8 @@ export const IMAGE_PRESETS = [
 ];
 
 const FR_EN_VISUAL = [
-  [/\bagent\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'technology'],
-  [/\bchatbot\b|\brobot\b|\bautomatis\w*\b/gi, 'robot technology'],
+  [/\bagents?\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'artificial intelligence'],
+  [/\bchatbots?\b|\brobots?\b|\bautomatis\w*\b/gi, 'robot'],
   [/\bdirigeants?\b|\bpdg\b|\bdecideurs?\b|\bmanager\w*\b/gi, 'business executive'],
   [/\breunion\b|\bequipe\b|\bcollaborateurs?\b|\bhumain\w*\b/gi, 'team meeting'],
   [/\bbureau\b|\btravail\b|\bposte\b/gi, 'office desk'],
@@ -252,6 +252,8 @@ const FR_EN_VISUAL = [
   [/\bprojet\w*\b|\bplan\w*\b|\bstructure\w*\b/gi, 'notebook desk'],
   [/\bjouer\b|\baction\b|\bdemarr\w*\b|\bcommenc\w*\b/gi, 'workspace coffee']
 ];
+
+const GENERIC_VISUAL_WORDS = new Set(['team', 'meeting', 'office', 'desk', 'modern', 'business', 'workspace', 'executive', 'strategy', 'notebook', 'agents', 'agent']);
 
 const STOP_WORDS = new Set([
   'un','une','des','le','la','les','du','de','au','aux','et','ou','en','dans','sur','sous','pour','par','avec','sans',
@@ -284,12 +286,14 @@ export function extractVisualKeywords(raw) {
     .replace(/[’'`".,;:!?()[\]{}«»—–\-\/\n\r]/g, ' ');
   const words = translated.split(/\s+/).filter(w => w.length >= 3 && !STOP_WORDS.has(w));
   const unique = [...new Set(words)];
-  return unique.slice(0, 2).join(' ');
+  const specific = unique.filter(w => !GENERIC_VISUAL_WORDS.has(w));
+  const generic = unique.filter(w => GENERIC_VISUAL_WORDS.has(w));
+  return [...specific, ...generic].slice(0, 3).join(' ');
 }
 
 export function buildFreeVisualPrompt(rawPrompt, presetId = 'photo', variantIdx = 0) {
   const preset = IMAGE_PRESETS.find(p => p.id === presetId) || IMAGE_PRESETS[0];
-  const base = frToEnVisualQuery(rawPrompt || 'modern executive workspace').slice(0, 220);
+  const base = String(rawPrompt || 'modern executive workspace').replace(/\s+/g, ' ').trim().slice(0, 220);
   const angles = [
     'balanced editorial composition',
     'dramatic natural side lighting, close-up detail',
