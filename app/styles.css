@@ -370,3 +370,11 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
 @media(prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
+
+/* Demos runner page (demos.html) */
+.demo-check-label{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.demo-table-wrap{overflow-x:auto}
+.demo-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.demo-table th,.demo-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.demo-table th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.demo-sheet-img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block}

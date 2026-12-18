@@ -84,3 +84,28 @@ test('EF-18.4 & EF-17: isImageStale détecte un changement de texte et computeAs
   assert.equal(computeAspectRatioForBox({ w: 1080, h: 1350 }), '4:5');
   assert.equal(computeAspectRatioForBox({ w: 800, h: 800 }), '1:1');
 });
+
+test('demos.html: CSP stricte, IDs DOM présents, exclu du service worker et ancien script supprimé', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const html = readFileSync(new URL('../demos.html', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('../app/demos.js', import.meta.url), 'utf8');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+
+  assert.equal(existsSync(new URL('../scripts/generate-demos.mjs', import.meta.url)), false, 'scripts/generate-demos.mjs doit être supprimé');
+  assert.match(html, /Content-Security-Policy/);
+  assert.doesNotMatch(html, /\sstyle=/i, 'Aucun attribut style inline dans demos.html');
+  assert.doesNotMatch(js, /\sstyle=/i, 'Aucun attribut style inline généré dans app/demos.js');
+  const inlineScripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>/gi)];
+  assert.equal(inlineScripts.length, 0, 'Aucun script inline dans demos.html');
+
+  const ids = [...new Set([...js.matchAll(/\$\('([^']+)'\)/g)].map(m => m[1]))];
+  assert.ok(ids.length >= 10);
+  for (const id of ids) {
+    assert.ok(html.includes(`id="${id}"`), `ID manquant dans demos.html: ${id}`);
+  }
+
+  assert.doesNotMatch(sw, /'\.\/demos\.html'/);
+  assert.doesNotMatch(sw, /'\.\/app\/demos\.js'/);
+  assert.match(sw, /path\.endsWith\('\/demos\.html'\)\|\|path\.endsWith\('\/app\/demos\.js'\)/);
+});
+

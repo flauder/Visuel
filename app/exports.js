@@ -52,7 +52,7 @@ function triggerDownload(href, filename, isBlobUrl = false) {
   }
 }
 
-export async function exportPdf(slides, meta) {
+export async function exportPdf(slides, meta, customFilename = '') {
   await loadScript('vendor/jspdf.umd.min.js', () => !!window.jspdf?.jsPDF);
   const { jsPDF } = window.jspdf;
   const isWide = meta.format === '16:9';
@@ -66,7 +66,8 @@ export async function exportPdf(slides, meta) {
       await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
       pdf.addImage(safeCanvasDataUrl(cv, 'image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
     }
-    pdf.save(`${slugify(meta.theme || slides[0]?.title)}-${isWide ? 'presentation' : 'linkedin'}.pdf`);
+    const name = customFilename || `${slugify(meta.theme || slides[0]?.title)}-${isWide ? 'presentation' : 'linkedin'}.pdf`;
+    pdf.save(name);
   } finally {
     cv.width = 0; cv.height = 0;
   }

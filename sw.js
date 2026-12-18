@@ -1,5 +1,5 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v5.5';
+const VERSION='studio-editorial-v5.6';
 const CORE=[
  './',
  './index.html',
@@ -106,6 +106,7 @@ self.addEventListener('fetch',event=>{
  const url=new URL(req.url);
  if(url.origin!==self.location.origin)return;
  const path=url.pathname.toLowerCase();
+ if(path.endsWith('/demos.html')||path.endsWith('/app/demos.js'))return;
  const updateImportant=req.mode==='navigate'||/\.(?:js|css|html|webmanifest)$/.test(path);
  event.respondWith(updateImportant?onlineFirst(req):cacheFirst(req));
 });
