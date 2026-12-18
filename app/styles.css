@@ -261,9 +261,13 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
 .sw-ivory{background:linear-gradient(135deg,#FAF7F2 50%,#155EEF 50%)}
 .sw-pure{background:linear-gradient(135deg,#FFFFFF 50%,#1D5BFF 50%)}
 .sw-night{background:linear-gradient(135deg,#0B1120 50%,#38BDF8 50%)}
+.sw-gold{background:linear-gradient(135deg,#121214 50%,#D97706 50%)}
 .sw-terracotta{background:linear-gradient(135deg,#FBF6EE 50%,#C2410C 50%)}
 .sw-forest{background:linear-gradient(135deg,#F5F8F6 50%,#15803D 50%)}
 .sw-bordeaux{background:linear-gradient(135deg,#FBF7F8 50%,#9F1239 50%)}
+.sw-ocean{background:linear-gradient(135deg,#F2F7FB 50%,#E11D48 50%)}
+.sw-lavender{background:linear-gradient(135deg,#F7F5FF 50%,#6D28D9 50%)}
+.sw-sage{background:linear-gradient(135deg,#F6F7F2 50%,#4D7C0F 50%)}
 
 /* Shape / layout quick-picker */
 .shape-pills{display:flex;flex-wrap:wrap;gap:6px}
@@ -273,6 +277,10 @@ dialog::backdrop{background:rgba(10,17,48,.48);backdrop-filter:blur(4px)}
 }
 .shape-pill:hover{border-color:#B8C4E0;background:#fff}
 .shape-pill[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* 2x2 Free AI visual proposals grid */
+.ai-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.ai-grid .ov-item{aspect-ratio:3/2}
 
 /* Free stock photo search (Openverse) */
 .ov-box{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}

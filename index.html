@@ -190,15 +190,32 @@
           <div id="stage3-status" class="status-banner hidden mt-12" role="status" aria-live="polite"></div>
         </div>
 
-        <div class="card">
-          <p class="field-label">Style &amp; Thème (toutes les pages)</p>
-          <div class="theme-row" id="theme-pills">
-            <button type="button" class="theme-btn" data-theme="ivory" aria-pressed="true"><span class="theme-dot sw-ivory"></span>Ivoire</button>
-            <button type="button" class="theme-btn" data-theme="pure" aria-pressed="false"><span class="theme-dot sw-pure"></span>Blanc</button>
-            <button type="button" class="theme-btn" data-theme="night" aria-pressed="false"><span class="theme-dot sw-night"></span>Nuit</button>
-            <button type="button" class="theme-btn" data-theme="terracotta" aria-pressed="false"><span class="theme-dot sw-terracotta"></span>Terracotta</button>
-            <button type="button" class="theme-btn" data-theme="forest" aria-pressed="false"><span class="theme-dot sw-forest"></span>Vert</button>
-            <button type="button" class="theme-btn" data-theme="bordeaux" aria-pressed="false"><span class="theme-dot sw-bordeaux"></span>Bordeaux</button>
+        <div class="card stack-12">
+          <div>
+            <p class="field-label">Palette de couleurs (10 thèmes)</p>
+            <div class="theme-row" id="theme-pills">
+              <button type="button" class="theme-btn" data-theme="ivory" aria-pressed="true"><span class="theme-dot sw-ivory"></span>Ivoire</button>
+              <button type="button" class="theme-btn" data-theme="pure" aria-pressed="false"><span class="theme-dot sw-pure"></span>Blanc</button>
+              <button type="button" class="theme-btn" data-theme="night" aria-pressed="false"><span class="theme-dot sw-night"></span>Nuit</button>
+              <button type="button" class="theme-btn" data-theme="gold" aria-pressed="false"><span class="theme-dot sw-gold"></span>Or &amp; Carbone</button>
+              <button type="button" class="theme-btn" data-theme="terracotta" aria-pressed="false"><span class="theme-dot sw-terracotta"></span>Terracotta</button>
+              <button type="button" class="theme-btn" data-theme="forest" aria-pressed="false"><span class="theme-dot sw-forest"></span>Vert</button>
+              <button type="button" class="theme-btn" data-theme="bordeaux" aria-pressed="false"><span class="theme-dot sw-bordeaux"></span>Bordeaux</button>
+              <button type="button" class="theme-btn" data-theme="ocean" aria-pressed="false"><span class="theme-dot sw-ocean"></span>Océan</button>
+              <button type="button" class="theme-btn" data-theme="lavender" aria-pressed="false"><span class="theme-dot sw-lavender"></span>Lavande</button>
+              <button type="button" class="theme-btn" data-theme="sage" aria-pressed="false"><span class="theme-dot sw-sage"></span>Sauge</button>
+            </div>
+          </div>
+          <div>
+            <p class="field-label">Habillage graphique (6 styles visuels)</p>
+            <div class="shape-pills" id="vstyle-pills">
+              <button type="button" class="shape-pill" data-vstyle="editorial" aria-pressed="true">Éditorial</button>
+              <button type="button" class="shape-pill" data-vstyle="magazine" aria-pressed="false">Magazine</button>
+              <button type="button" class="shape-pill" data-vstyle="neon" aria-pressed="false">Tech / Halo</button>
+              <button type="button" class="shape-pill" data-vstyle="bauhaus" aria-pressed="false">Géométrique</button>
+              <button type="button" class="shape-pill" data-vstyle="glass" aria-pressed="false">Organique</button>
+              <button type="button" class="shape-pill" data-vstyle="luxe" aria-pressed="false">Minimal Luxe</button>
+            </div>
           </div>
         </div>
 
@@ -255,19 +272,30 @@
               </div>
             </div>
             <div>
-              <label class="field-label" for="edit-prompt">Visuel IA gratuit (sans clé) ou Gemini</label>
-              <textarea id="edit-prompt" class="txt" rows="2" placeholder="Décrivez l’image souhaitée…"></textarea>
+              <p class="field-label">Direction photo gratuite (sans clé)</p>
+              <div class="shape-pills mb-8" id="preset-pills">
+                <button type="button" class="shape-pill" data-preset="photo" aria-pressed="true">Photo 35mm</button>
+                <button type="button" class="shape-pill" data-preset="3d" aria-pressed="false">3D Studio</button>
+                <button type="button" class="shape-pill" data-preset="portrait" aria-pressed="false">Humain / Équipe</button>
+                <button type="button" class="shape-pill" data-preset="flatlay" aria-pressed="false">Bureau / Objets</button>
+                <button type="button" class="shape-pill" data-preset="illustration" aria-pressed="false">Illustration DA</button>
+                <button type="button" class="shape-pill" data-preset="abstract" aria-pressed="false">Abstrait Luxe</button>
+              </div>
+              <label class="field-label" for="edit-prompt">Ce que vous voulez voir (en français ou anglais)</label>
+              <textarea id="edit-prompt" class="txt" rows="2" placeholder="Ex. Dirigeant dans un bureau lumineux moderne, ambiance calme et professionnelle…"></textarea>
               <div class="btn-row mt-10">
-                <button type="button" class="btn btn-blue btn-sm" id="btn-free-ai">⚡ Image IA gratuite</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-variant">↻ Variante</button>
+                <button type="button" class="btn btn-blue btn-sm" id="btn-free-4">⚡ 4 propositions gratuites</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-free-ai">1 image rapide</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-regen-one">✨ Gemini</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-upload-one">📷 Importer</button>
               </div>
+              <p id="ai-msg" class="ov-msg hidden mt-10"></p>
+              <div id="ai-grid" class="ai-grid hidden mt-10"></div>
             </div>
             <div class="ov-box">
-              <label class="field-label" for="ov-query">Photothèque libre gratuite (Openverse · sans clé)</label>
+              <label class="field-label" for="ov-query">Photothèque libre gratuite (vraies photos · sans clé)</label>
               <div class="ov-search">
-                <input id="ov-query" class="txt" type="text" placeholder="Ex. bureau moderne, robot, équipe, architecture…">
+                <input id="ov-query" class="txt" type="text" placeholder="Ex. réunion dirigeants, bureau moderne, architecture…">
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-ov-search">Chercher</button>
               </div>
               <p id="ov-msg" class="ov-msg hidden"></p>

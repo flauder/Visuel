@@ -167,9 +167,52 @@ async function blobToDataUrl(blob) {
   });
 }
 
+export const IMAGE_PRESETS = [
+  { id: 'photo',        label: 'Photo 35mm',    style: 'editorial 35mm photography, natural window light, shallow depth of field, ultra realistic, magazine quality, no text, no watermark' },
+  { id: '3d',           label: '3D Studio',     style: 'minimalist 3D studio render, matte tactile materials, soft global illumination, clean architectural surface, Behance featured, no text' },
+  { id: 'portrait',     label: 'Humain / Équipe', style: 'authentic candid editorial photo of professionals in a sunlit modern European office, 50mm lens, warm natural lighting, realistic, no text' },
+  { id: 'flatlay',      label: 'Bureau / Objets', style: 'clean top-down editorial flatlay on warm natural desk, minimalist executive objects, crisp morning sunlight shadows, no text' },
+  { id: 'illustration', label: 'Illustration DA', style: 'refined modern editorial illustration, subtle gouache texture, bold clean geometric composition, magazine cover art, no text' },
+  { id: 'abstract',     label: 'Abstrait Luxe', style: 'sculptural minimalist architectural shapes, soft diffused studio lighting, stone and glass textures, luxury brand visual, no text' }
+];
+
+const FR_EN_VISUAL = [
+  [/\bagent\s+ia\b|\bia\b|\bintelligence\s+artificielle\b/gi, 'artificial intelligence automation'],
+  [/\bdirigeants?\b|\bpdg\b|\bdécideurs?\b/gi, 'business executive leadership'],
+  [/\bréunion\b|\béquipe\b|\bcollaborateurs?\b/gi, 'modern business team meeting'],
+  [/\bbureau\b|\btravail\b/gi, 'modern minimalist office desk'],
+  [/\bstratégie\b|\bcroissance\b|\bperformance\b/gi, 'business strategy architecture growth'],
+  [/\bclient[es]?\b|\bprospects?\b/gi, 'client consultation modern office'],
+  [/\be-?mails?\b|\bmails?\b|\bmessages?\b/gi, 'laptop workspace inbox productivity'],
+  [/\btemps\b|\bchronomètre\b|\bminutes?\b/gi, 'minimalist watch stopwatch time'],
+  [/\btechnologie\b|\bdigital\b|\bnumérique\b/gi, 'clean modern technology workspace'],
+  [/\bfinance\b|\bbudget\b|\bcoût\b/gi, 'minimalist finance executive desk'],
+  [/\binnovation\b|\bfutur\b/gi, 'futuristic clean architecture light'],
+  [/\bformation\b|\bprésentation\b|\bconférence\b/gi, 'keynote speaker modern auditorium'],
+  [/\brobot\b/gi, 'minimalist modern robot design']
+];
+
+export function frToEnVisualQuery(raw) {
+  let q = String(raw || '').trim();
+  for (const [re, rep] of FR_EN_VISUAL) q = q.replace(re, rep);
+  return q.replace(/\s+/g, ' ').trim();
+}
+
+export function buildFreeVisualPrompt(rawPrompt, presetId = 'photo', variantIdx = 0) {
+  const preset = IMAGE_PRESETS.find(p => p.id === presetId) || IMAGE_PRESETS[0];
+  const base = frToEnVisualQuery(rawPrompt || 'modern executive workspace').slice(0, 220);
+  const angles = [
+    'balanced editorial composition',
+    'dramatic natural side lighting, close-up detail',
+    'wide architectural perspective, clean negative space',
+    'warm golden hour atmosphere, refined minimalist framing'
+  ];
+  return `${base}, ${preset.style}, ${angles[variantIdx % angles.length]}`.slice(0, 380);
+}
+
 /* 100% free AI image generation with NO API key (Pollinations Flux) */
-export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999)) {
-  const clean = String(prompt || 'modern editorial workspace, natural light, 35mm photography').slice(0, 380);
+export async function generateFreeImagePollinations(prompt, seed = Math.floor(Math.random() * 999999), presetId = 'photo', variantIdx = 0) {
+  const clean = buildFreeVisualPrompt(prompt, presetId, variantIdx);
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45000);
@@ -185,10 +228,25 @@ export async function generateFreeImagePollinations(prompt, seed = Math.floor(Ma
   }
 }
 
-/* 100% free commercial-use stock photo search with NO API key (Openverse) */
+/* Build 4 instant preview URLs for a 2x2 free visual picker (no key required) */
+export function buildFreeVisualProposals(prompt, presetId = 'photo') {
+  const baseSeed = Math.floor(Math.random() * 800000) + 10000;
+  return [0, 1, 2, 3].map(idx => {
+    const clean = buildFreeVisualPrompt(prompt, presetId, idx);
+    const seed = baseSeed + idx * 7919;
+    return {
+      idx,
+      label: ['Éditorial', 'Lumière', 'Grand angle', 'Minimaliste'][idx],
+      url: `https://image.pollinations.ai/prompt/${encodeURIComponent(clean)}?width=1080&height=720&nologo=true&model=flux&seed=${seed}`
+    };
+  });
+}
+
+/* 100% free commercial-use stock photo search with NO API key (Openverse photographs only) */
 export async function searchOpenversePhotos(query) {
-  const q = String(query || 'modern office workspace').trim().slice(0, 120);
-  const res = await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=12&license_type=commercial`);
+  const translated = frToEnVisualQuery(query || 'modern office workspace').slice(0, 120);
+  const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(translated)}&page_size=12&license_type=commercial&category=photograph&mature=false`;
+  const res = await fetch(url);
   if (!res.ok) throw new Error('Photothèque Openverse indisponible (' + res.status + ').');
   const data = await res.json();
   return (data?.results || []).filter(r => r && (r.thumbnail || r.url)).map(r => ({

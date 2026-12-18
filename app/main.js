@@ -1,8 +1,8 @@
 /* Studio Exécutif PWA — Main controller (Mobile + PC, 3 free Voice Modes, Gemini DA + Local Fallback). */
 
 import { isVoiceSupported, createDictation, speak, stopSpeaking, detectVoiceCommand } from './voice.js';
-import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, searchOpenversePhotos, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
-import { renderSlideToCanvas, THEMES, SLIDE_KINDS } from './renderer.js';
+import { getGeminiKey, setGeminiKey, analyzeWithDA, generateImageWithGemini, generateFreeImagePollinations, buildFreeVisualProposals, searchOpenversePhotos, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
+import { renderSlideToCanvas, THEMES, VISUAL_STYLES, SLIDE_KINDS } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
 
@@ -19,6 +19,8 @@ const state = {
   pageCount: 'auto',
   imageStyle: 'photoreal',
   themeId: 'ivory',
+  visualStyle: 'editorial',
+  imagePreset: 'photo',
   author: 'Xavier Flauder',
   tagline: 'IA et transformation',
   theme: '',
@@ -30,7 +32,7 @@ const state = {
   stopRequested: false
 };
 
-const meta = () => ({ format: state.format, author: state.author, theme: state.theme, tagline: state.tagline, themeId: state.themeId });
+const meta = () => ({ format: state.format, author: state.author, theme: state.theme, tagline: state.tagline, themeId: state.themeId, visualStyle: state.visualStyle });
 
 function setStatus(id, msg, type = '') {
   const el = $(id);
@@ -59,6 +61,19 @@ function syncThemePills() {
   });
 }
 
+function syncVStylePills() {
+  if (!VISUAL_STYLES.some(v => v.id === state.visualStyle)) state.visualStyle = 'editorial';
+  $('vstyle-pills')?.querySelectorAll('.shape-pill').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.vstyle === state.visualStyle));
+  });
+}
+
+function syncPresetPills() {
+  $('preset-pills')?.querySelectorAll('.shape-pill').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.preset === state.imagePreset));
+  });
+}
+
 function syncShapePills(kind) {
   $('shape-pills')?.querySelectorAll('.shape-pill').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
@@ -76,6 +91,8 @@ function syncControlsFromState() {
   syncGroup('pills-audience', state.audience);
   syncGroup('pills-style', state.imageStyle);
   syncThemePills();
+  syncVStylePills();
+  syncPresetPills();
   updateVoiceToggle();
 }
 
@@ -298,6 +315,8 @@ async function renderStudio(rebuildThumbs = false) {
   $('edit-kind').value = kind;
   syncShapePills(kind);
   syncThemePills();
+  syncVStylePills();
+  syncPresetPills();
   $('edit-title').value = s.title || '';
   $('edit-caption').value = s.caption || '';
   $('edit-left').value = s.leftCol || '';
@@ -324,7 +343,7 @@ async function generateAllMissingImages() {
   let done = 0;
   for (const { s, i } of targets) {
     if (state.stopRequested) break;
-    const prompt = (s.imagePrompt || '').trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${s.title}`;
+    const prompt = (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
     s.imagePrompt = prompt;
     $('gen-progress-text').textContent = `Génération ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
     $('gen-progress-fill').style.width = `${Math.round((done / targets.length) * 100)}%`;
@@ -332,7 +351,7 @@ async function generateAllMissingImages() {
     state.active = i;
     await renderStudio(false);
     try {
-      s.image = useGemini ? await generateImageWithGemini(prompt) : await generateFreeImagePollinations(prompt);
+      s.image = useGemini ? await generateImageWithGemini(prompt) : await generateFreeImagePollinations(prompt, Math.floor(Math.random() * 999999), state.imagePreset, i);
       s.loading = false;
       done++;
       await renderStudio(false);
@@ -527,7 +546,28 @@ $('theme-pills').addEventListener('click', async e => {
   syncThemePills();
   saveLocal(true);
   await renderStudio(true);
-  setStatus('stage3-status', `Style appliqué : ${THEMES[state.themeId].label}.`, 'ok');
+  setStatus('stage3-status', `Palette appliquée : ${THEMES[state.themeId].label}.`, 'ok');
+});
+
+// Live graphic visual style switcher (6 styles across all slides)
+$('vstyle-pills').addEventListener('click', async e => {
+  const b = e.target.closest('.shape-pill');
+  if (!b || !VISUAL_STYLES.some(v => v.id === b.dataset.vstyle)) return;
+  state.visualStyle = b.dataset.vstyle;
+  syncVStylePills();
+  saveLocal(true);
+  await renderStudio(true);
+  const lbl = VISUAL_STYLES.find(v => v.id === state.visualStyle)?.label || state.visualStyle;
+  setStatus('stage3-status', `Habillage graphique : ${lbl}.`, 'ok');
+});
+
+// Free photo art direction preset
+$('preset-pills').addEventListener('click', e => {
+  const b = e.target.closest('.shape-pill');
+  if (!b || !b.dataset.preset) return;
+  state.imagePreset = b.dataset.preset;
+  syncPresetPills();
+  saveLocal();
 });
 
 // 1-click visual shape / layout switcher
@@ -563,35 +603,62 @@ let editRaf = 0;
   });
 });
 
-async function runFreeAiImage(randomSeed = false) {
+async function runFreeAiImage() {
   const s = state.slides[state.active]; if (!s) return;
-  const prompt = $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${s.title}`;
+  const prompt = $('edit-prompt').value.trim() || s.title || state.theme || 'modern office workspace';
   s.imagePrompt = prompt;
   $('btn-free-ai').disabled = true;
-  $('btn-free-variant').disabled = true;
+  $('btn-free-4').disabled = true;
   s.loading = true;
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
   setStatus('stage3-status', 'Génération de votre visuel IA gratuit (sans clé)…');
   try {
-    const seed = randomSeed ? Math.floor(Math.random() * 999999) : (state.active + 1) * 104729;
-    s.image = await generateFreeImagePollinations(prompt, seed);
+    const seed = Math.floor(Math.random() * 999999);
+    s.image = await generateFreeImagePollinations(prompt, seed, state.imagePreset, 0);
     s.loading = false;
     await renderStudio(false);
     await updateSingleThumb(state.active);
     saveLocal(true);
-    setStatus('stage3-status', 'Visuel IA gratuit généré ! Cliquez « ↻ Variante » pour une autre proposition.', 'ok');
+    setStatus('stage3-status', 'Visuel IA gratuit généré ! Essayez « ⚡ 4 propositions gratuites » pour choisir parmi 4 cadrages.', 'ok');
   } catch (e) {
     s.loading = false;
     await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
     setStatus('stage3-status', e.message, 'err');
   } finally {
     $('btn-free-ai').disabled = false;
-    $('btn-free-variant').disabled = false;
+    $('btn-free-4').disabled = false;
   }
 }
 
-$('btn-free-ai').addEventListener('click', () => runFreeAiImage(false));
-$('btn-free-variant').addEventListener('click', () => runFreeAiImage(true));
+$('btn-free-ai').addEventListener('click', runFreeAiImage);
+
+$('btn-free-4').addEventListener('click', () => {
+  const s = state.slides[state.active]; if (!s) return;
+  const prompt = $('edit-prompt').value.trim() || s.title || state.theme || 'modern office workspace';
+  s.imagePrompt = prompt;
+  const props = buildFreeVisualProposals(prompt, state.imagePreset);
+  $('ai-msg').textContent = '4 propositions gratuites en cours de rendu — cliquez sur celle qui correspond à votre besoin :';
+  $('ai-msg').classList.remove('hidden');
+  $('ai-grid').innerHTML = props.map(p => `
+    <button type="button" class="ov-item" data-url="${escapeHtml(p.url)}" title="Appliquer la proposition ${escapeHtml(p.label)}">
+      <img src="${escapeHtml(p.url)}" alt="${escapeHtml(p.label)}">
+      <span>${escapeHtml(p.label)}</span>
+    </button>
+  `).join('');
+  $('ai-grid').classList.remove('hidden');
+});
+
+$('ai-grid').addEventListener('click', async e => {
+  const btn = e.target.closest('.ov-item');
+  const s = state.slides[state.active];
+  if (!btn || !s) return;
+  setStatus('stage3-status', 'Application de votre choix sur la page…');
+  s.image = await urlToSafeDataUrl(btn.dataset.url);
+  await renderStudio(false);
+  await updateSingleThumb(state.active);
+  saveLocal(true);
+  setStatus('stage3-status', 'Visuel sélectionné appliqué !', 'ok');
+});
 
 $('btn-regen-one').addEventListener('click', async () => {
   const s = state.slides[state.active]; if (!s) return;
