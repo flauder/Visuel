@@ -1,6 +1,15 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
 const VERSION='studio-editorial-v5.0';
 const CORE=[
+ './index.html',
+ './manifest.webmanifest',
+ './app/styles.css',
+ './app/main.js',
+ './app/voice.js',
+ './app/gemini.js',
+ './app/renderer.js',
+ './app/coach.js',
+ './app/exports.js',
  './studio-guide.html',
  './studio-guide.css',
  './studio-aurora.css',

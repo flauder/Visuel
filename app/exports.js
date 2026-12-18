@@ -1,0 +1,91 @@
+/* Local zero-CDN exports: PDF (jsPDF), PPTX (PptxGenJS), PNG HD, and JSON. */
+
+import { renderSlideToCanvas } from './renderer.js';
+
+function loadScript(src, check) {
+  if (check()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => check() ? resolve() : reject(new Error('Bibliothèque introuvable : ' + src));
+    s.onerror = () => reject(new Error('Impossible de charger ' + src));
+    document.head.appendChild(s);
+  });
+}
+
+function slugify(s) {
+  return String(s || 'studio-executif')
+    .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'studio';
+}
+
+export async function exportPdf(slides, meta) {
+  await loadScript('vendor/jspdf.umd.min.js', () => !!window.jspdf?.jsPDF);
+  const { jsPDF } = window.jspdf;
+  const isWide = meta.format === '16:9';
+  const size = isWide ? [297, 167] : [216, 270];
+  const orient = isWide ? 'landscape' : 'portrait';
+  const pdf = new jsPDF({ orientation: orient, unit: 'mm', format: size, compress: true });
+  const cv = document.createElement('canvas');
+  try {
+    for (let i = 0; i < slides.length; i++) {
+      if (i > 0) pdf.addPage(size, orient);
+      await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, size[0], size[1]);
+    }
+    pdf.save(`${slugify(meta.theme || slides[0]?.title)}-${isWide ? 'presentation' : 'linkedin'}.pdf`);
+  } finally {
+    cv.width = 0; cv.height = 0;
+  }
+}
+
+export async function exportPptx(slides, meta) {
+  await loadScript('vendor/pptxgen.bundle.js', () => typeof window.PptxGenJS === 'function');
+  const ppt = new window.PptxGenJS();
+  const isWide = meta.format === '16:9';
+  const sw = isWide ? 13.333 : 8.0;
+  const sh = isWide ? 7.5 : 10.0;
+  ppt.defineLayout({ name: 'STUDIO_DA', width: sw, height: sh });
+  ppt.layout = 'STUDIO_DA';
+  ppt.author = meta.author || 'Studio Exécutif';
+  const cv = document.createElement('canvas');
+  try {
+    for (let i = 0; i < slides.length; i++) {
+      await renderSlideToCanvas(cv, slides[i], i, slides.length, meta);
+      const slide = ppt.addSlide();
+      slide.addImage({ data: cv.toDataURL('image/jpeg', 0.92), x: 0, y: 0, w: sw, h: sh });
+    }
+    await ppt.writeFile({ fileName: `${slugify(meta.theme || slides[0]?.title)}.pptx` });
+  } finally {
+    cv.width = 0; cv.height = 0;
+  }
+}
+
+export function exportPng(canvas, index) {
+  if (canvas.toBlob) {
+    canvas.toBlob(blob => {
+      if (!blob) return;
+      const u = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = u;
+      a.download = `slide-${index + 1}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(u), 1500);
+    }, 'image/png');
+  } else {
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `slide-${index + 1}.png`;
+    a.click();
+  }
+}
+
+export function exportJson(payload) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = `${slugify(payload.theme || 'projet')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 1000);
+}
