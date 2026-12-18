@@ -10,6 +10,7 @@ import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, safeJsonPars
 import { preloadLexicon } from './engine/semantic.js';
 import { analyzeDeck } from './engine/narrative.js';
 import { preloadMetaphors, generateConceptsForDeck } from './engine/creative.js';
+import { getUniverse, familyToKind } from './engine/layout.js';
 
 preloadLexicon().catch(() => {});
 preloadMetaphors().catch(() => {});
@@ -45,11 +46,12 @@ const state = {
   format: '4:5',
   pageCount: 'auto',
   imageStyle: 'photoreal',
-  themeId: 'ivory',
+  universeId: 'executif',
+  themeId: 'executif',
   visualStyle: 'editorial',
-  fontStyle: 'modern',
+  fontStyle: 'serif-exec',
   bgTexture: 'solid',
-  corners: 'balanced',
+  corners: 'sharp',
   titleAlign: 'left',
   imagePreset: 'photo',
   author: '',
@@ -95,6 +97,7 @@ const meta = () => ({
   author: state.author,
   theme: state.theme,
   tagline: state.tagline,
+  universeId: state.universeId,
   themeId: state.themeId,
   visualStyle: state.visualStyle,
   fontStyle: state.fontStyle,
@@ -124,7 +127,7 @@ function updateVoiceToggle() {
 }
 
 function syncThemePills() {
-  if (!THEMES[state.themeId]) state.themeId = 'ivory';
+  if (!THEMES[state.themeId]) state.themeId = 'executif';
   $('theme-pills')?.querySelectorAll('.theme-btn').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.theme === state.themeId));
   });
@@ -137,18 +140,24 @@ function syncVStylePills() {
   });
 }
 
-const DESIGN_VERSIONS = {
-  A: { label: 'Version A · Exécutif clair',  themeId: 'ivory',      visualStyle: 'editorial', fontStyle: 'modern',    bgTexture: 'solid',    corners: 'balanced', titleAlign: 'left' },
-  B: { label: 'Version B · Impact sombre',   themeId: 'night',      visualStyle: 'neon',      fontStyle: 'impact',    bgTexture: 'halo',     corners: 'round',    titleAlign: 'left' },
-  C: { label: 'Version C · Magazine luxe',   themeId: 'terracotta', visualStyle: 'magazine',  fontStyle: 'editorial', bgTexture: 'grid',     corners: 'sharp',    titleAlign: 'left' }
-};
-
-function syncVersionCards() {
-  $('version-cards')?.querySelectorAll('.ver-card').forEach(b => {
-    const v = DESIGN_VERSIONS[b.dataset.ver];
-    const match = v && v.themeId === state.themeId && v.visualStyle === state.visualStyle && v.fontStyle === state.fontStyle;
-    b.setAttribute('aria-pressed', String(!!match));
+function syncUniverseCards() {
+  $('universe-cards')?.querySelectorAll('.ver-card').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.universe === state.universeId));
   });
+}
+
+function renderConceptCards(slide) {
+  const box = $('concept-cards');
+  if (!box) return;
+  const list = Array.isArray(slide?.concepts) ? slide.concepts : [];
+  if (!list.length) { box.innerHTML = ''; return; }
+  const activeIdx = slide.conceptChosen?.index ?? 0;
+  box.innerHTML = list.map((c, idx) => `
+    <button type="button" class="concept-card" data-cidx="${idx}" aria-pressed="${idx === activeIdx}">
+      <strong>${escapeHtml(c.id || String.fromCharCode(65 + idx))} · ${escapeHtml(c.approach || '')}</strong>
+      <small>${escapeHtml(c.family || '')}</small>
+    </button>
+  `).join('');
 }
 
 function renderMissingBox(s) {
@@ -188,7 +197,7 @@ function syncDesignPills() {
   $('texture-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.texture === state.bgTexture)));
   $('corner-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.corner === state.corners)));
   $('align-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === state.titleAlign)));
-  syncVersionCards();
+  syncUniverseCards();
 }
 
 function syncPresetPills() {
@@ -510,6 +519,7 @@ async function renderStudio(rebuildThumbs = false) {
   $('edit-right').value = s.rightCol || '';
   $('edit-prompt').value = s.imagePrompt || '';
   if ($('slide-why')) $('slide-why').textContent = s.why || '';
+  renderConceptCards(s);
   renderMissingBox(s);
 
   await renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, meta());
@@ -865,24 +875,65 @@ $('shape-pills').addEventListener('click', async e => {
   saveLocal();
 });
 
-// 3 complete 1-click Visual Versions (A / B / C)
-$('version-cards')?.addEventListener('click', async e => {
+// 5 Graphic Universes (1 clic, EF-14)
+$('universe-cards')?.addEventListener('click', async e => {
   const b = e.target.closest('.ver-card');
-  const v = b && DESIGN_VERSIONS[b.dataset.ver];
-  if (!v) return;
-  state.themeId = v.themeId;
-  state.visualStyle = v.visualStyle;
-  state.fontStyle = v.fontStyle;
-  state.bgTexture = v.bgTexture;
-  state.corners = v.corners;
-  state.titleAlign = v.titleAlign;
+  const u = b && getUniverse(b.dataset.universe);
+  if (!b || !u) return;
+  state.universeId = u.id;
+  state.themeId = u.themeId;
+  state.visualStyle = u.visualStyle;
+  state.fontStyle = u.fontStyle;
+  state.bgTexture = u.bgTexture;
+  state.corners = u.corners;
+  state.titleAlign = u.titleAlign;
   syncThemePills();
   syncVStylePills();
   syncDesignPills();
   saveLocal(true);
   await renderStudio(true);
-  setStatus('stage3-status', `${v.label} appliquée sur tout le support !`, 'ok');
+  setStatus('stage3-status', `Univers « ${u.label} » appliqué sur tout le support !`, 'ok');
 });
+
+// 3 Creative Concept Proposals (1 clic, EF-13)
+$('concept-cards')?.addEventListener('click', async e => {
+  const b = e.target.closest('.concept-card');
+  const s = state.slides[state.active];
+  if (!b || !s || !Array.isArray(s.concepts)) return;
+  const idx = Number(b.dataset.cidx);
+  const c = s.concepts[idx];
+  if (!c) return;
+  s.conceptChosen = { index: idx, chosenBy: 'user' };
+  s.kind = familyToKind(c.family, s);
+  s.why = c.why || s.why;
+  if (c.imagePrompt && !s.imageMeta?.chosenBy) s.imagePrompt = c.imagePrompt;
+  saveLocal(true);
+  await renderStudio(false);
+  await updateSingleThumb(state.active);
+  setStatus('stage3-status', `Proposition ${c.id || idx + 1} (${c.approach}) appliquée.`, 'ok');
+});
+
+// Manual focal-point drag on canvas (EF-12)
+let focalDragging = false;
+function updateFocalFromEvent(ev) {
+  const s = state.slides[state.active];
+  if (!s || !s.image) return;
+  const cv = $('slide-canvas');
+  const rect = cv.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const fx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const fy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+  s.layout = { ...(s.layout || {}), focal: { fx, fy }, chosenBy: 'user' };
+  renderSlideToCanvas(cv, s, state.active, state.slides.length, meta());
+}
+$('slide-canvas')?.addEventListener('pointerdown', ev => {
+  const s = state.slides[state.active];
+  if (!s || !s.image) return;
+  focalDragging = true;
+  updateFocalFromEvent(ev);
+});
+window.addEventListener('pointermove', ev => { if (focalDragging) updateFocalFromEvent(ev); });
+window.addEventListener('pointerup', () => { if (focalDragging) { focalDragging = false; saveLocal(); } });
 
 // Per-slide missing-element 1-click actions
 $('missing-actions')?.addEventListener('click', async e => {

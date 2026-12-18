@@ -1,5 +1,5 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v5.2'; // remplace 'studio-editorial-v4.0'
+const VERSION='studio-editorial-v5.3'; // remplace 'studio-editorial-v4.0'
 const CORE=[
  './',
  './index.html',
@@ -18,6 +18,7 @@ const CORE=[
  './app/engine/narrative.js',
  './app/engine/metaphors.json',
  './app/engine/creative.js',
+ './app/engine/layout.js',
  './studio-guide.html',
  './studio-guide.css',
  './studio-aurora.css',

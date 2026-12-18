@@ -193,8 +193,12 @@
           <button type="button" class="btn btn-ghost btn-sm" id="btn-next">Suivant →</button>
         </div>
         <p id="slide-why" class="why-box"></p>
+        <div class="concept-wrap">
+          <p class="field-label mb-8">Trois propositions pour cette slide (1 clic)</p>
+          <div class="concept-row" id="concept-cards"></div>
+        </div>
         <div class="thumbs" id="thumbs"></div>
-        <p class="kbd-hint">Raccourcis PC : flèches ← / → pour naviguer entre les pages.</p>
+        <p class="kbd-hint">Raccourcis PC : flèches ← / → pour naviguer · Glisser sur le visuel pour recadrer.</p>
       </div>
 
       <div class="inspector">
@@ -215,33 +219,44 @@
 
         <div class="card stack-12">
           <div>
-            <p class="field-label">Choisir parmi 3 versions complètes (1 clic)</p>
-            <div class="version-grid" id="version-cards">
-              <button type="button" class="ver-card" data-ver="A" aria-pressed="true">
-                <span class="ver-swatch sw-ivory"></span>
-                <strong>Version A</strong>
-                <small>Exécutif clair</small>
+            <p class="field-label">Univers graphique (1 clic)</p>
+            <div class="universe-grid" id="universe-cards">
+              <button type="button" class="ver-card" data-universe="executif" aria-pressed="true">
+                <span class="ver-swatch sw-executif"></span>
+                <strong>Exécutif sobre</strong>
+                <small>Noir chaud &amp; champagne</small>
               </button>
-              <button type="button" class="ver-card" data-ver="B" aria-pressed="false">
-                <span class="ver-swatch sw-night"></span>
-                <strong>Version B</strong>
-                <small>Impact sombre</small>
+              <button type="button" class="ver-card" data-universe="minimaliste" aria-pressed="false">
+                <span class="ver-swatch sw-pure"></span>
+                <strong>Minimaliste</strong>
+                <small>Blanc &amp; espaces</small>
               </button>
-              <button type="button" class="ver-card" data-ver="C" aria-pressed="false">
+              <button type="button" class="ver-card" data-universe="magazine" aria-pressed="false">
                 <span class="ver-swatch sw-terracotta"></span>
-                <strong>Version C</strong>
-                <small>Magazine luxe</small>
+                <strong>Magazine</strong>
+                <small>Photo &amp; typo forte</small>
+              </button>
+              <button type="button" class="ver-card" data-universe="cinematique" aria-pressed="false">
+                <span class="ver-swatch sw-night"></span>
+                <strong>Cinématique</strong>
+                <small>Immersif &amp; sombre</small>
+              </button>
+              <button type="button" class="ver-card" data-universe="humain" aria-pressed="false">
+                <span class="ver-swatch sw-sage"></span>
+                <strong>Humain</strong>
+                <small>Chaleureux &amp; réel</small>
               </button>
             </div>
           </div>
 
-          <details class="adv-box">
-            <summary>⚙ Personnaliser le design (10 palettes, 6 styles, polices, textures…)</summary>
+          <details class="adv-box" id="expert-design">
+            <summary>⚙ Mode expert (palettes, styles, polices, textures…)</summary>
             <div class="stack-12 mt-12">
               <div>
-                <p class="field-label">Palette de couleurs (10 thèmes)</p>
+                <p class="field-label">Palette de couleurs</p>
                 <div class="theme-row" id="theme-pills">
-                  <button type="button" class="theme-btn" data-theme="ivory" aria-pressed="true"><span class="theme-dot sw-ivory"></span>Ivoire</button>
+                  <button type="button" class="theme-btn" data-theme="executif" aria-pressed="true"><span class="theme-dot sw-executif"></span>Exécutif sobre</button>
+                  <button type="button" class="theme-btn" data-theme="ivory" aria-pressed="false"><span class="theme-dot sw-ivory"></span>Ivoire</button>
                   <button type="button" class="theme-btn" data-theme="pure" aria-pressed="false"><span class="theme-dot sw-pure"></span>Blanc</button>
                   <button type="button" class="theme-btn" data-theme="night" aria-pressed="false"><span class="theme-dot sw-night"></span>Nuit</button>
                   <button type="button" class="theme-btn" data-theme="gold" aria-pressed="false"><span class="theme-dot sw-gold"></span>Or &amp; Carbone</button>
@@ -254,7 +269,7 @@
                 </div>
               </div>
               <div>
-                <p class="field-label">Habillage graphique (6 styles visuels)</p>
+                <p class="field-label">Habillage graphique (Mode expert)</p>
                 <div class="shape-pills" id="vstyle-pills">
                   <button type="button" class="shape-pill" data-vstyle="editorial" aria-pressed="true">Éditorial</button>
                   <button type="button" class="shape-pill" data-vstyle="magazine" aria-pressed="false">Magazine</button>
@@ -268,7 +283,8 @@
                 <div>
                   <p class="field-label">Typographie</p>
                   <div class="shape-pills" id="font-pills">
-                    <button type="button" class="shape-pill" data-font="modern" aria-pressed="true">Moderne</button>
+                    <button type="button" class="shape-pill" data-font="serif-exec" aria-pressed="true">Sérif Exécutif</button>
+                    <button type="button" class="shape-pill" data-font="modern" aria-pressed="false">Moderne</button>
                     <button type="button" class="shape-pill" data-font="editorial" aria-pressed="false">Éditorial</button>
                     <button type="button" class="shape-pill" data-font="tech" aria-pressed="false">Tech Mono</button>
                     <button type="button" class="shape-pill" data-font="impact" aria-pressed="false">Impact</button>
@@ -289,8 +305,8 @@
                 <div>
                   <p class="field-label">Coins des cartes</p>
                   <div class="shape-pills" id="corner-pills">
-                    <button type="button" class="shape-pill" data-corner="sharp" aria-pressed="false">Carré</button>
-                    <button type="button" class="shape-pill" data-corner="balanced" aria-pressed="true">Équilibré</button>
+                    <button type="button" class="shape-pill" data-corner="sharp" aria-pressed="true">Carré</button>
+                    <button type="button" class="shape-pill" data-corner="balanced" aria-pressed="false">Équilibré</button>
                     <button type="button" class="shape-pill" data-corner="round" aria-pressed="false">Arrondi</button>
                   </div>
                 </div>
@@ -317,12 +333,13 @@
               <div class="shape-pills" id="missing-actions"></div>
             </div>
 
-            <div>
-              <p class="field-label">Visuel, Graphique ou Radar (1 clic)</p>
-              <div class="shape-pills" id="shape-pills">
+            <details class="adv-box" id="expert-shapes">
+              <summary>⚙ Mode expert · Choisir la famille / forme (16 formes)</summary>
+              <div class="shape-pills mt-10" id="shape-pills">
                 <button type="button" class="shape-pill" data-kind="cover" aria-pressed="false">Couverture</button>
                 <button type="button" class="shape-pill" data-kind="photo" aria-pressed="false">Photo pleine</button>
-                <button type="button" class="shape-pill" data-kind="photo-round" aria-pressed="false">Carte arrondie</button>
+                <button type="button" class="shape-pill" data-kind="photo-round" aria-pressed="false">Image &amp; texte</button>
+                <button type="button" class="shape-pill" data-kind="typo" aria-pressed="false">Typo monumentale</button>
                 <button type="button" class="shape-pill" data-kind="radar" aria-pressed="false">🕸 Radar</button>
                 <button type="button" class="shape-pill" data-kind="bar" aria-pressed="false">📊 Barres</button>
                 <button type="button" class="shape-pill" data-kind="line" aria-pressed="false">📈 Courbe</button>
@@ -336,7 +353,7 @@
                 <button type="button" class="shape-pill" data-kind="infographic" aria-pressed="false">Infographie</button>
                 <button type="button" class="shape-pill" data-kind="closing" aria-pressed="false">Clôture</button>
               </div>
-            </div>
+            </details>
 
             <div class="ov-box">
               <label class="field-label" for="ov-query">Décrivez l’image que vous souhaitez pour cette slide</label>
