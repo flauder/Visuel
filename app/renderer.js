@@ -28,7 +28,7 @@ export const VISUAL_STYLES = [
 ];
 
 export const FONT_STYLES = [
-  { id: 'serif-exec', label: 'Sérif Exécutif', titleFont: '"Instrument Serif", "Playfair Display", Georgia, serif', titleWeight: 400, uppercase: false },
+  { id: 'serif-exec', label: 'Sérif Exécutif', titleFont: '"Instrument Serif", Georgia, serif', titleWeight: 400, uppercase: false },
   { id: 'modern',     label: 'Moderne',        titleFont: 'Inter, sans-serif', titleWeight: 800, uppercase: false },
   { id: 'editorial',  label: 'Éditorial',      titleFont: '"Playfair Display", Georgia, "Times New Roman", serif', titleWeight: 600, uppercase: false },
   { id: 'tech',       label: 'Tech Mono',      titleFont: 'ui-monospace, SFMono-Regular, Menlo, monospace', titleWeight: 700, uppercase: false },

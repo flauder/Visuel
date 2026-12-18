@@ -21,7 +21,7 @@ export const EXECUTIF_TOKENS = {
   line: '#2b2a27',
   accent: '#b9a27a',
   accentAlt: '#a9b4c2',
-  titleFont: '"Instrument Serif", "Playfair Display", Georgia, serif',
+  titleFont: '"Instrument Serif", Georgia, serif',
   titleWeight: 400,
   bodyFont: 'Inter, system-ui, sans-serif',
   corners: 0,

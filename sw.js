@@ -1,5 +1,5 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v5.4'; // remplace 'studio-editorial-v4.0'
+const VERSION='studio-editorial-v5.5';
 const CORE=[
  './',
  './index.html',
@@ -34,6 +34,7 @@ const CORE=[
  './studio-quality.js','./studio-companion.js','./studio-companion.css',
  './studio-mobile.css',
  './studio-mobile.webmanifest',
+ './fonts/instrument-serif-latin-400-normal.woff2',
  './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-500-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2','./fonts/inter-latin-800-normal.woff2',
  './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-500-normal.woff2','./fonts/inter-latin-ext-600-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2','./fonts/inter-latin-ext-800-normal.woff2',
  './icons/apple-touch-icon.png','./icons/icon-512.png','./icons/icon-maskable-512.png',
