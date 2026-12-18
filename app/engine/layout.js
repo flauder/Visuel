@@ -108,6 +108,8 @@ export function familyToKind(familyName, slide = {}) {
   if (norm.includes('comparaison')) return 'split';
   if (norm.includes('chiffre')) return 'metrics';
   if (norm.includes('graphique')) {
+    const hasUserChart = slide.dataSource === 'user' && !!(slide.chartData && String(slide.chartData).trim());
+    if (!hasUserChart) return 'metrics';
     if (['radar', 'bar', 'line', 'donut'].includes(slide.kind)) return slide.kind;
     return slide.analysis?.chartSubtype || 'bar';
   }
@@ -160,11 +162,11 @@ export function computeSlideLayout(slide = {}, format = '4:5', universeId = 'exe
 
   // Adaptive title size (EF-11: lower size and widen textBox for titles > 60 chars)
   let baseTitleSize = isWide
-    ? (kind === 'cover' ? 76 : kind === 'typo' ? 74 : 54)
-    : (kind === 'cover' ? 74 : kind === 'typo' ? 82 : 64);
+    ? (kind === 'cover' ? 76 : kind === 'typo' ? 74 : kind === 'photo-round' ? 52 : 54)
+    : (kind === 'cover' ? 74 : kind === 'typo' ? 82 : kind === 'photo-round' ? 50 : 64);
   if (isLongTitle) baseTitleSize = Math.round(baseTitleSize * 0.8);
   if (isVeryLongTitle) baseTitleSize = Math.round(baseTitleSize * 0.85);
-  const titleSize = Math.max(34, baseTitleSize);
+  const titleSize = Math.max(30, baseTitleSize);
 
   const universe = getUniverse(universeId);
   const focal = computeDefaultFocal(slide);
@@ -183,6 +185,48 @@ export function computeSlideLayout(slide = {}, format = '4:5', universeId = 'exe
       h: Math.round(H * 0.46)
     };
     imageBox = null;
+  } else if (kind === 'photo' || kind === 'cover') {
+    // Photographie immersive : image pleine page (0,0,W,H) avec voile et texte en surimpression en bas
+    const overlayY = Math.round(H * (isWide ? 0.50 : 0.54));
+    imageBox = {
+      startCol: 0,
+      spanCols: 12,
+      x: 0,
+      y: 0,
+      w: W,
+      h: H,
+      share: 100
+    };
+    textBox = {
+      startCol: 0,
+      spanCols: isWide ? 9 : 12,
+      x: colX(0),
+      y: overlayY,
+      w: colSpanW(isWide ? 9 : 12),
+      h: H - overlayY - marginBottom
+    };
+    overlay = 'scrim';
+  } else if (kind === 'photo-round') {
+    // Image et texte côte à côte : image 6 à 7 colonnes à gauche, texte à droite (4:5 et 16:9)
+    const imgCols = isWide ? (isLongTitle ? 6 : 7) : 6;
+    const textCols = 12 - imgCols;
+    imageBox = {
+      startCol: 0,
+      spanCols: imgCols,
+      x: colX(0),
+      y: marginTop + 56,
+      w: colSpanW(imgCols),
+      h: H - marginTop - marginBottom - 76,
+      share: Math.round((imgCols / 12) * 100)
+    };
+    textBox = {
+      startCol: imgCols,
+      spanCols: textCols,
+      x: colX(imgCols),
+      y: marginTop + 88,
+      w: colSpanW(textCols),
+      h: H - marginTop - marginBottom - 110
+    };
   } else if (isWide) {
     const textCols = isLongTitle ? 6 : 5;
     const imgCols = 12 - textCols;
@@ -204,8 +248,7 @@ export function computeSlideLayout(slide = {}, format = '4:5', universeId = 'exe
       share: Math.round((imgCols / 12) * 100)
     };
   } else {
-    // 4:5 portrait
-    const isImmersive = kind === 'photo' || kind === 'cover';
+    // 4:5 portrait pour schémas, graphiques, comparaison, chiffre clé
     const textY = marginTop + 82;
     const imgY = isLongTitle ? Math.round(H * 0.28) : Math.round(H * 0.25);
     const imgH = kind === 'metrics' ? Math.round(H * 0.44) : Math.round(H * 0.48);
@@ -218,11 +261,11 @@ export function computeSlideLayout(slide = {}, format = '4:5', universeId = 'exe
       h: imgY - textY - 18
     };
     imageBox = {
-      startCol: isImmersive ? 0 : 0,
+      startCol: 0,
       spanCols: 12,
-      x: isImmersive ? 0 : colX(0),
+      x: colX(0),
       y: imgY,
-      w: isImmersive ? W : colSpanW(12),
+      w: colSpanW(12),
       h: imgH,
       share: Math.round((imgH / H) * 100)
     };

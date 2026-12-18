@@ -92,4 +92,112 @@ test('EF-12: point focal tiers supérieur pour photos de personnes, centre sinon
   assert.deepEqual(computeDefaultFocal({ title: 'Architecture', imagePrompt: 'minimalist stone building' }), { fx: 0.5, fy: 0.5 });
   assert.deepEqual(computeDefaultFocal({ layout: { focal: { fx: 0.2, fy: 0.8 }, chosenBy: 'user' } }), { fx: 0.2, fy: 0.8 });
   assert.equal(familyToKind('Typographie monumentale'), 'typo');
+  assert.equal(familyToKind('Graphique', { title: 'Sans chartData', dataSource: 'user' }), 'metrics');
 });
+
+test('Section 9: Photographie immersive (pleine page + voile + texte en bas) vs Côte à côte (6-7 col gauche, texte droite) en 4:5 et 16:9', () => {
+  for (const format of ['4:5', '16:9']) {
+    const W = format === '16:9' ? 1600 : 1080;
+    const H = format === '16:9' ? 900 : 1350;
+
+    const imm = computeSlideLayout({ kind: 'photo', title: 'Titre court.' }, format, 'executif');
+    assert.equal(imm.imageBox.x, 0);
+    assert.equal(imm.imageBox.y, 0);
+    assert.equal(imm.imageBox.w, W);
+    assert.equal(imm.imageBox.h, H);
+    assert.equal(imm.overlay, 'scrim');
+    assert.ok(imm.textBox.y >= Math.round(H * 0.5), `Texte immersif doit être en bas (${format})`);
+
+    const side = computeSlideLayout({ kind: 'photo-round', title: 'Titre court.' }, format, 'executif');
+    assert.equal(side.imageBox.startCol, 0);
+    assert.ok(side.imageBox.spanCols >= 6 && side.imageBox.spanCols <= 7, `Image côte à côte sur 6-7 col (${format}), reçu ${side.imageBox.spanCols}`);
+    assert.equal(side.textBox.startCol, side.imageBox.spanCols);
+    assert.ok(side.textBox.x > side.imageBox.x + side.imageBox.w, `Texte côte à côte doit être à droite de l'image (${format})`);
+  }
+});
+
+test('Section 9: Comparaison en Exécutif sobre dessine 2 cadres en filet #2b2a27 1 px sans aplat', async () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = { fonts: { ready: Promise.resolve() } };
+  const strokes = [];
+  const fills = [];
+  const ctx = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left', globalAlpha: 1,
+    scale() {}, save() {}, restore() {}, rect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    arc() {}, clip() {}, drawImage() {}, setLineDash() {},
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    measureText: t => ({ width: String(t || '').length * 12 }),
+    fillText() {},
+    fillRect(x, y, w, h) { fills.push({ style: this.fillStyle, x, y, w, h }); },
+    strokeRect(x, y, w, h) { strokes.push({ style: this.strokeStyle, lw: this.lineWidth, x, y, w, h }); },
+    fill() { fills.push({ style: this.fillStyle, path: true }); },
+    stroke() {}
+  };
+  try {
+    const canvas = { width: 0, height: 0, getContext: () => ctx };
+    await renderSlideToCanvas(canvas, {
+      kind: 'split',
+      title: 'Un chatbot répond. Un agent agit.',
+      leftCol: 'Le chatbot | Répond',
+      rightCol: 'L’agent | Agit'
+    }, 0, 7, { format: '4:5', themeId: 'executif', universeId: 'executif', fontStyle: 'serif-exec', corners: 'sharp' });
+
+    const hairlineFrames = strokes.filter(s => s.style === '#2b2a27' && s.lw === 1 && s.w > 300 && s.h > 400);
+    assert.equal(hairlineFrames.length, 2, `Attendu 2 cadres #2b2a27 de 1 px, trouvé ${hairlineFrames.length}`);
+    const cardFills = fills.filter(f => !f.path && !(f.x === 0 && f.y === 0 && f.w === 1080 && f.h === 1350));
+    assert.equal(cardFills.length, 0, 'Aucun aplat sur les colonnes Comparaison en Exécutif sobre');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('Section 9: Exécutif sobre supprime tous les arrondis et tout aplat champagne (accent en trait ou texte uniquement)', async () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = { fonts: { ready: Promise.resolve() } };
+  const champagneFills = [];
+  const roundedCalls = [];
+  const makeSpyCanvas = () => {
+    const ctx = {
+      fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left', globalAlpha: 1,
+      scale() {}, save() {}, restore() {}, rect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+      arc() {}, clip() {}, drawImage() {}, setLineDash() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      measureText: t => ({ width: String(t || '').length * 12 }),
+      fillText() {},
+      strokeRect() {},
+      stroke() {},
+      roundRect(x, y, w, h, r) { if (r > 0) roundedCalls.push({ r, x, y, w, h }); },
+      fillRect(x, y, w, h) {
+        if (String(this.fillStyle).toLowerCase() === '#b9a27a') champagneFills.push({ op: 'fillRect', x, y, w, h });
+      },
+      fill() {
+        if (String(this.fillStyle).toLowerCase() === '#b9a27a') champagneFills.push({ op: 'fill' });
+      }
+    };
+    return { width: 0, height: 0, getContext: () => ctx };
+  };
+
+  const kinds = ['pillars', 'timeline', 'bar', 'radar', 'line', 'donut', 'split', 'cycle', 'quote', 'typo', 'infographic'];
+  try {
+    for (const kind of kinds) {
+      const canvas = makeSpyCanvas();
+      await renderSlideToCanvas(canvas, {
+        kind,
+        title: 'Test Exécutif sobre',
+        caption: 'Synthèse.',
+        leftCol: 'Avant | Manuel',
+        rightCol: 'Après | Agent',
+        pillars: ['A | Un', 'B | Deux', 'C | Trois', 'D | Quatre'],
+        chartData: 'Vitesse : 94 | 42\nQualité : 88 | 65\nCoût : 84 | 50\nAutonomie : 91 | 30\nContrôle : 95 | 75',
+        dataSource: 'user'
+      }, 1, 7, { format: '4:5', themeId: 'executif', universeId: 'executif', fontStyle: 'serif-exec', corners: 'sharp' });
+    }
+    assert.equal(roundedCalls.length, 0, `Aucun arrondi autorisé en Exécutif sobre, trouvé: ${JSON.stringify(roundedCalls)}`);
+    assert.equal(champagneFills.length, 0, `Aucun aplat champagne autorisé en Exécutif sobre, trouvé: ${JSON.stringify(champagneFills)}`);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+

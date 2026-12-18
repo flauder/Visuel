@@ -143,7 +143,14 @@ function isTwoShortParallelSentences(text) {
 
 function extractConcreteNouns(slide) {
   const lex = getLexicon();
-  const sources = [slide?.title || '', slide?.caption || '', slide?.visualMetaphor || ''];
+  const sources = [
+    slide?.title || '',
+    slide?.caption || '',
+    slide?.leftCol || '',
+    slide?.rightCol || '',
+    slide?.chartData || '',
+    slide?.visualMetaphor || ''
+  ];
   const foundFr = [];
   const foundEn = [];
   const seen = new Set();
@@ -195,15 +202,20 @@ export function buildWhy(analysis, context = {}) {
 export function analyzeSlide(slide = {}, context = {}) {
   const title = String(slide.title || '').trim();
   const caption = String(slide.caption || '').trim();
-  const fullText = `${title} ${caption}`.trim();
+  const leftCol = String(slide.leftCol || '').trim();
+  const rightCol = String(slide.rightCol || '').trim();
+  const chartData = String(slide.chartData || '').trim();
+  const titleAndCaption = `${title} ${caption}`.trim();
+  const fullText = `${title} ${caption} ${leftCol} ${rightCol} ${chartData}`.trim();
   const normFull = normalizeText(fullText);
   const normTitle = normalizeText(title);
   const index = typeof context.index === 'number' ? context.index : 0;
   const total = typeof context.total === 'number' ? context.total : 1;
   const words = tokenizeNormalized(fullText);
-  const numbers = extractNumbersWithUnits(`${title} ${caption} ${slide.leftCol || ''} ${slide.rightCol || ''} ${slide.chartData || ''}`);
+  const numbers = extractNumbersWithUnits(fullText);
   const { foundFr, foundEn } = extractConcreteNouns(slide);
   const abstractFound = hasAbstractNotion(fullText);
+  const hasUserChartData = slide.dataSource === 'user' && !!chartData;
 
   const matches = [];
 
@@ -215,13 +227,13 @@ export function analyzeSlide(slide = {}, context = {}) {
   }
 
   // R2: Phrase entre guillemets ou champ quote rempli
-  const hasQuotes = /[«"][^»"]{4,}[»"]/.test(fullText) || !!(slide.quote && String(slide.quote).trim());
+  const hasQuotes = /[«"][^»"]{4,}[»"]/.test(titleAndCaption) || !!(slide.quote && String(slide.quote).trim());
   if (hasQuotes) {
     matches.push({ rule: 'R2', intent: 'Citation', family: 'Citation', confidence: 0.9 });
   }
 
-  // R3: 3 valeurs chiffrées ou plus (numéros d'étapes exclus)
-  if (numbers.allNums.length >= 3) {
+  // R3: 3 valeurs chiffrées ou plus AVEC données chartData fournies par l'utilisateur (dataSource === 'user')
+  if (hasUserChartData && numbers.allNums.length >= 3) {
     matches.push({
       rule: 'R3',
       intent: 'Statistique',
@@ -231,14 +243,14 @@ export function analyzeSlide(slide = {}, context = {}) {
     });
   }
 
-  // R4: 1 ou 2 nombres avec unité
-  if (numbers.withUnits.length >= 1 && numbers.withUnits.length <= 2) {
+  // R4: Nombre(s) avec unité (titre, conclusion, colonnes) sans série graphique utilisateur -> Chiffre clé
+  if (numbers.withUnits.length >= 1) {
     matches.push({ rule: 'R4', intent: 'Statistique', family: 'Chiffre clé', confidence: 0.9 });
   }
 
   // R5: Comparaison explicite ou deux phrases courtes parallèles
   const hasCompareKw = /\b(vs|avant|apres|contre|au lieu de)\b/.test(normFull) || /\bsans\b.*\bavec\b/.test(normFull);
-  if (hasCompareKw || isTwoShortParallelSentences(title) || isTwoShortParallelSentences(fullText)) {
+  if (hasCompareKw || isTwoShortParallelSentences(title) || isTwoShortParallelSentences(titleAndCaption)) {
     matches.push({ rule: 'R5', intent: 'Comparaison', family: 'Comparaison', confidence: 0.9 });
   }
 

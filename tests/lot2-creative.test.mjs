@@ -59,3 +59,19 @@ test('Règle 11: un concept choisi manuellement (chosenBy: "user") n’est jamai
   const enriched = generateConceptsForDeck(analyzed, { audience: 'Dirigeants', force: true });
   assert.deepEqual(enriched[0].conceptChosen, { index: 2, chosenBy: 'user' });
 });
+
+test('Règle 10 (Page 6): jamais de famille Graphique sans chartData avec dataSource="user", sinon Chiffre clé', () => {
+  const page6 = DEMO_AGENT_IA_SLIDES[5]; // metrics avec 30 min / 45 min / 15 min mais SANS chartData
+  const { concepts } = generateConcepts(page6, null, { audience: 'Dirigeants', index: 5, total: 7 });
+  assert.equal(concepts[1].family, 'Chiffre clé');
+  assert.ok(concepts.every(c => c.family !== 'Graphique'), 'Aucune proposition Graphique sans chartData utilisateur');
+
+  const noUserSource = { title: 'Chiffres', chartData: 'A : 10\nB : 20\nC : 30', dataSource: 'example' };
+  const resNoUser = generateConcepts(noUserSource, null, { audience: 'Dirigeants', index: 2, total: 7 });
+  assert.ok(resNoUser.concepts.every(c => c.family !== 'Graphique'), 'Aucune proposition Graphique si dataSource !== "user"');
+
+  const page5 = DEMO_AGENT_IA_SLIDES[4]; // radar AVEC chartData + dataSource="user"
+  const resUser = generateConcepts(page5, null, { audience: 'Dirigeants', index: 4, total: 7 });
+  assert.equal(resUser.concepts[1].family, 'Graphique');
+});
+

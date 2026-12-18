@@ -83,3 +83,19 @@ test('Règle 10: generateLocalStoryboard sans chiffres ne crée aucune slide gra
     assert.ok(s.why && s.why.length > 15);
   }
 });
+
+test('EF-01 (Page 6): analyzeSlide analyse titre, conclusion, leftCol, rightCol et chartData -> Chiffre clé recommandé', () => {
+  const page6 = {
+    kind: 'metrics',
+    title: 'Qu’est-ce que ça vous rapporte ?',
+    caption: '30 minutes gagnées sur vos e-mails.',
+    leftCol: '45 min | Sans agent',
+    rightCol: '15 min | Avec agent',
+    dataSource: 'user'
+  };
+  const res = analyzeSlide(page6, { index: 5, total: 7, audience: 'Dirigeants', objective: 'expliquer' });
+  assert.equal(res.intent, 'Statistique');
+  assert.equal(res.recommendedFamily, 'Chiffre clé');
+  assert.ok(res.numbers.length >= 3, 'Doit extraire les chiffres de caption, leftCol et rightCol');
+});
+

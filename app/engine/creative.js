@@ -117,10 +117,11 @@ export function generateConcepts(slide = {}, analysis = null, context = {}) {
   const metaphor = findBestMetaphor(slide, a, context);
 
   const familyA = a.intent === 'Comparaison' ? 'Comparaison' : 'Photographie immersive';
-  const hasRealData = !!(slide.dataSource === 'user' || (slide.chartData && slide.chartData.trim()) || (a.numbers && a.numbers.length >= 3));
-  const familyB = hasRealData
-    ? (a.numbers && a.numbers.length >= 3 ? 'Graphique' : 'Chiffre clé')
-    : 'Image et texte côte à côte';
+  const hasUserChartData = slide.dataSource === 'user' && !!(slide.chartData && String(slide.chartData).trim());
+  const hasRealData = !!(hasUserChartData || slide.dataSource === 'user' || (a.numbers && a.numbers.length >= 1));
+  const familyB = hasUserChartData
+    ? 'Graphique'
+    : (hasRealData ? 'Chiffre clé' : 'Image et texte côte à côte');
   const familyC = pickPedagogicalFamily(slide, a);
 
   const conceptA = {
