@@ -1,5 +1,5 @@
 /* Studio Editorial — assets locaux uniquement ; zéro API externe. */
-const VERSION='studio-editorial-v4.0';
+const VERSION='studio-editorial-v5.0';
 const CORE=[
  './studio-guide.html',
  './studio-guide.css',
@@ -12,8 +12,12 @@ const CORE=[
  './studio-voice.js',
  './studio-cinema.js',
  './studio-mobile.js',
+ './studio-quality.js','./studio-companion.js','./studio-companion.css',
  './studio-mobile.css',
  './studio-mobile.webmanifest',
+ './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2',
+ './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2',
+ './icons/apple-touch-icon.png','./icons/icon-512.png','./icons/icon-maskable-512.png',
  './icons/favicon-32.png',
  './icons/icon-192.png'
 ];
@@ -27,7 +31,7 @@ const OPTIONAL=[
  './fonts/inter-latin-ext-700-normal.woff2'
 ];
 self.addEventListener('install',event=>{
- event.waitUntil(caches.open(VERSION).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting()));
+ event.waitUntil(caches.open(VERSION).then(async cache=>{await cache.addAll(CORE);await Promise.allSettled(OPTIONAL.map(url=>cache.add(url)))}).then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',event=>{
  event.waitUntil((async()=>{
@@ -65,3 +69,4 @@ self.addEventListener('fetch',event=>{
  const updateImportant=req.mode==='navigate'||/\.(?:js|css|html|webmanifest)$/.test(path);
  event.respondWith(updateImportant?onlineFirst(req):cacheFirst(req));
 });
+
