@@ -4,6 +4,8 @@
 
 import { computeSlideLayout } from './engine/layout.js';
 import { isDuplicateCaption } from './engine/semantic.js';
+import { ANTV_KINDS, getDiagramImage } from './infographic.js';
+import { pickIcons, drawIcon } from './engine/icons.js';
 
 export const THEMES = {
   executif:  { label: 'Exécutif sobre',       bg: '#0b0b0a', surface: '#121210', soft: '#161614', ink: '#ece8e1', muted: '#b9b5ae', secondary: '#86827b', line: '#2b2a27', accent: '#b9a27a', accentAlt: '#a9b4c2', accentLight: '#b9a27a', darkBar: '#0b0b0a', darkText: '#ece8e1', pastels: ['#141412', '#141412', '#141412', '#141412'], pills: ['#1f1e1b', '#1f1e1b', '#1f1e1b', '#1f1e1b'], isExec: true },
@@ -429,60 +431,95 @@ function drawQuoteStage(ctx, x, y, w, h, slide, T) {
   }
 }
 
-function drawPillarsGrid(ctx, x, y, w, h, pillars, T) {
+function hexAlpha(hex, a) {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex || ''));
+  if (!m) return `rgba(128,128,128,${a})`;
+  const n = parseInt(m[1], 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function setLetterSpacing(ctx, px) {
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${px}px`;
+}
+
+// Grammaire éditoriale des piliers : filet en tête de cellule, numéro « 01 » crénelé en accent,
+// pictogramme Lucide fin aligné à droite (choisi selon le sens du libellé), libellé en titre,
+// description en Inter sur deux à trois lignes.
+function drawPillarsGrid(ctx, x, y, w, h, pillars, T, fontCfg = null) {
   const exec = !!T.isExec;
   const items = (pillars && pillars.length ? pillars : [
     'Clarté | Un message par page',
     'Preuve | Un chiffre ou un exemple',
     'Contraste | Avant / Après immédiat',
     'Action | Une question ouverte'
-  ]).slice(0, 4);
-  const pad = Math.round(w * 0.05), gap = 20;
-  const isThree = items.length === 3;
-  const colsCount = isThree ? 3 : 2;
-  const cw = (w - pad * 2 - gap * (colsCount - 1)) / colsCount;
-  const ch = isThree ? (h - 24) : ((h - 24 - gap) / 2);
-  items.forEach((raw, i) => {
-    const [head, desc] = String(raw).split('|').map(s => s.trim());
-    const cx = x + pad + (i % colsCount) * (cw + gap);
-    const cy = y + 12 + (isThree ? 0 : Math.floor(i / 2) * (ch + gap));
-    if (exec) {
-      ctx.strokeStyle = T.line || '#2b2a27';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
-      ctx.strokeStyle = T.accent;
-      ctx.strokeRect(cx + 24.5, cy + 22.5, 36, 36);
-      ctx.fillStyle = T.accent;
-      ctx.font = '700 20px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), cx + 42, cy + 48);
-      ctx.textAlign = 'left';
-    } else {
-      ctx.fillStyle = T.pastels[i % 4];
-      roundRect(ctx, cx, cy, cw, ch, 20); ctx.fill();
-      ctx.strokeStyle = T.line || 'rgba(10,17,48,0.08)';
-      ctx.lineWidth = 1;
-      roundRect(ctx, cx + 0.5, cy + 0.5, cw - 1, ch - 1, 20); ctx.stroke();
-      ctx.fillStyle = T.accent;
-      ctx.beginPath(); ctx.arc(cx + 38, cy + 40, 20, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = contrastText(T.accent);
-      ctx.font = '800 20px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), cx + 38, cy + 47);
-      ctx.textAlign = 'left';
-    }
-    const textMaxW = cw - 40;
+  ]).slice(0, 6).map(raw => {
+    const [head, ...rest] = String(raw).split('|');
+    return { label: (head || '').trim(), desc: rest.join(' ').trim() };
+  });
+  const n = items.length;
+  if (!n) return;
+  const ratio = w / h;
+  const cols = n <= 2 ? n : n === 3 ? (ratio >= 2 ? 3 : 1) : n === 4 ? 2 : (ratio >= 1.6 ? 3 : 2);
+  const rows = Math.ceil(n / cols);
+  const gapX = Math.round(w * 0.045);
+  const gapY = Math.round(h * 0.06);
+  const cw = (w - gapX * (cols - 1)) / cols;
+  // Cellules plafonnées (pas de grands vides) et grille centrée verticalement dans la zone.
+  const ch = Math.min((h - gapY * (rows - 1)) / rows, Math.max(190, cw * 0.72));
+  y += Math.max(0, (h - (ch * rows + gapY * (rows - 1))) / 2);
+  const listMode = cols === 1;
+  const k = Math.max(0.55, Math.min(1.15, cw / 430, ch / (listMode ? 200 : 300)));
+  const icons = pickIcons(items);
+
+  const lineColor = exec ? (T.line || '#2b2a27') : hexAlpha(T.ink, 0.16);
+  const labelFont = exec ? '"Instrument Serif", Georgia, serif' : (fontCfg?.titleFont || 'Inter, sans-serif');
+  const labelWeight = exec ? 400 : (fontCfg?.titleWeight || 800);
+  const isSerif = /serif/i.test(labelFont) && !/sans-serif/i.test(labelFont.split(',')[0]);
+  const baseLabel = Math.round((isSerif ? 54 : 40) * k);
+  const descSize = Math.max(17, Math.round(23 * k));
+  const descLH = Math.round(descSize * 1.42);
+
+  items.forEach((it, i) => {
+    const cx = x + (i % cols) * (cw + gapX);
+    const cy = y + Math.floor(i / cols) * (ch + gapY);
+
+    ctx.fillStyle = lineColor;
+    ctx.fillRect(Math.round(cx), Math.round(cy), Math.round(cw), 1);
+
+    ctx.fillStyle = T.accent;
+    ctx.font = `600 ${Math.max(13, Math.round(16 * k))}px Inter, sans-serif`;
+    setLetterSpacing(ctx, Math.max(2, Math.round(3 * k)));
+    ctx.textAlign = 'left';
+    ctx.fillText(String(i + 1).padStart(2, '0'), cx, cy + Math.round(40 * k));
+    setLetterSpacing(ctx, 0);
+
+    const iconSize = Math.round(44 * k);
+    drawIcon(ctx, icons[i], cx + cw - iconSize - 2, cy + Math.round(20 * k), iconSize, exec ? T.ink : T.accent, exec ? 1.25 : 1.5);
+
     ctx.fillStyle = T.ink;
-    ctx.font = `800 ${isThree ? 24 : 28}px Inter, sans-serif`;
-    const hl = wrapText(ctx, head || '', textMaxW, isThree ? 5 : 2);
-    hl.forEach((l, k) => ctx.fillText(l, cx + 20, cy + 104 + k * (isThree ? 32 : 34), textMaxW));
-    if (desc) {
-      ctx.fillStyle = T.muted;
-      ctx.font = `500 ${isThree ? 20 : 22}px Inter, sans-serif`;
-      const dl = wrapText(ctx, desc, textMaxW, 4);
-      dl.forEach((l, k) => ctx.fillText(l, cx + 20, cy + 150 + (hl.length - 1) * 34 + k * 28, textMaxW));
+    const labelMaxW = cw - 4;
+    let size = baseLabel;
+    ctx.font = `${labelWeight} ${size}px ${labelFont}`;
+    while (size > Math.round(baseLabel * 0.62) && ctx.measureText(it.label).width > labelMaxW) {
+      size -= 2;
+      ctx.font = `${labelWeight} ${size}px ${labelFont}`;
+    }
+    const labelLines = wrapText(ctx, it.label || '', labelMaxW, 2);
+    const labelY = cy + Math.round((listMode ? 100 : 126) * k);
+    labelLines.forEach((l, li) => ctx.fillText(l, cx, labelY + li * Math.round(size * 1.08), labelMaxW));
+    const labelBottom = labelY + (labelLines.length - 1) * Math.round(size * 1.08);
+
+    if (it.desc) {
+      ctx.fillStyle = exec ? hexAlpha(T.ink, 0.62) : T.muted;
+      ctx.font = `400 ${descSize}px Inter, sans-serif`;
+      const descTop = labelBottom + Math.round(descSize * 1.75);
+      const room = cy + ch - descTop + descLH * 0.4;
+      const maxLines = Math.max(1, Math.min(listMode ? 2 : 3, Math.floor(room / descLH) + 1));
+      const descMaxW = Math.min(cw * (listMode ? 0.8 : 0.92), descSize * (listMode ? 32 : 19));
+      wrapText(ctx, it.desc, descMaxW, maxLines).forEach((l, li) => ctx.fillText(l, cx, descTop + li * descLH, descMaxW));
     }
   });
+  ctx.textAlign = 'left';
 }
 
 function drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg) {
@@ -1625,6 +1662,25 @@ function drawSideBySideSlide(ctx, slide, preloadedImg, layout, T, fontCfg, corne
   drawAttributionFooter(ctx, slide, T, W, H, M);
 }
 
+// Zone du schéma (unités slide) : identique au préchargement AntV et au dessin.
+function diagramBox(slide, isWide, layout, W, M) {
+  if (isWide) {
+    const b = layout.imageBox;
+    return { x: b.x, y: b.y, w: b.w, h: b.h };
+  }
+  const isLong = String(slide.title || '').trim().length > 60;
+  const y = isLong ? 372 : 338;
+  const h = isLong ? 610 : 645;
+  return { x: M, y, w: W - M * 2, h };
+}
+
+// Schéma AntV Infographic (image SVG préparée par app/infographic.js) dessiné dans sa zone.
+function drawAntvDiagram(ctx, img, box) {
+  if (!img || !img.complete || !img.naturalWidth) return false;
+  ctx.drawImage(img, box.x, box.y, box.w, box.h);
+  return true;
+}
+
 export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}) {
   const myToken = (canvasRenderTokens.get(canvas) || 0) + 1;
   canvasRenderTokens.set(canvas, myToken);
@@ -1655,6 +1711,19 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   const layout = computeSlideLayout(slide, isWide ? '16:9' : '4:5', meta.universeId || (T.isExec ? 'executif' : 'minimaliste'));
   const M = layout.margins.x;
   const scale = typeof meta.scale === 'number' && meta.scale > 0 && meta.scale <= 2 ? meta.scale : 1;
+
+  // Préchargement asynchrone du schéma AntV (piliers, cycle, frise) ; null → dessin canvas d'origine.
+  let antvImg = null;
+  let antvBox = null;
+  if (ANTV_KINDS.has(slide.kind)) {
+    antvBox = diagramBox(slide, isWide, layout, W, M);
+    try {
+      antvImg = await getDiagramImage(slide, T, { boxW: antvBox.w, boxH: antvBox.h, wide: isWide });
+    } catch {
+      antvImg = null;
+    }
+    if (canvasRenderTokens.get(canvas) !== myToken) return false;
+  }
   canvas.width = Math.round(W * scale);
   canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d');
@@ -1826,8 +1895,9 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     const vx = layout.imageBox.x, vy = layout.imageBox.y, vw = layout.imageBox.w, vh = layout.imageBox.h;
     const cycleSteps = slide.cycleSteps || slide.analysis?.cycleSteps || slide.pillars;
     const pillarItems = slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems;
-    if (slide.kind === 'cycle') drawCycleDiagram(ctx, vx, vy, vw, vh, T, cycleSteps);
-    else if (slide.kind === 'pillars') drawPillarsGrid(ctx, vx, vy, vw, vh, pillarItems, T);
+    if (antvImg && drawAntvDiagram(ctx, antvImg, antvBox)) { /* schéma AntV */ }
+    else if (slide.kind === 'cycle') drawCycleDiagram(ctx, vx, vy, vw, vh, T, cycleSteps);
+    else if (slide.kind === 'pillars') drawPillarsGrid(ctx, vx + 8, vy + 24, vw - 16, vh - 48, pillarItems, T, fontCfg);
     else if (slide.kind === 'timeline') drawTimeline(ctx, vx, vy, vw, vh, pillarItems, T);
     else if (slide.kind === 'split') drawSplitCompare(ctx, vx, vy, vw, vh, slide, T);
     else if (slide.kind === 'quote') drawQuoteStage(ctx, vx, vy, vw, vh, slide, T);
@@ -1873,10 +1943,12 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   const cycleSteps45 = slide.cycleSteps || slide.analysis?.cycleSteps || slide.pillars;
   const pillarItems45 = slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems;
 
-  if (slide.kind === 'cycle') {
+  if (antvImg && drawAntvDiagram(ctx, antvImg, antvBox)) {
+    /* schéma AntV */
+  } else if (slide.kind === 'cycle') {
     drawCycleDiagram(ctx, 0, stageY, W, stageH, T, cycleSteps45);
   } else if (slide.kind === 'pillars') {
-    drawPillarsGrid(ctx, 0, stageY, W, stageH, pillarItems45, T);
+    drawPillarsGrid(ctx, M, stageY + 16, W - M * 2, stageH - 32, pillarItems45, T, fontCfg);
   } else if (slide.kind === 'timeline') {
     drawTimeline(ctx, 0, stageY, W, stageH, pillarItems45, T);
   } else if (slide.kind === 'split') {
