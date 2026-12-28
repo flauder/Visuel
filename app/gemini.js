@@ -12,7 +12,7 @@ import { familyToKind, hasCycleSteps, resolvePalette } from './engine/layout.js'
 const KEY_STORAGE = 'studio.geminiKey';
 const LEGACY_KEYS = ['studio.da.geminiKey', 'studio.v4.geminiKey', 'studio-executif-gemini-key'];
 const TEXT_MODEL = 'gemini-2.5-flash';
-export const IMAGE_MODELS = ['gemini-3.1-flash-lite-image', 'gemini-nano-banana-2.1', 'gemini-2.5-flash-image'];
+export const IMAGE_MODELS = ['gemini-3.1-flash-image', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image'];
 const CORS_IMAGE_HOSTS = new Set(['api.openverse.org', 'upload.wikimedia.org', 'image.pollinations.ai']);
 
 function createLinkedAbort(ms, externalSignal) {
@@ -229,7 +229,7 @@ export async function generateImageWithGemini(prompt, signal = null, aspectRatio
       linked.cleanup();
     }
 
-    if (res.status === 404 && i < IMAGE_MODELS.length - 1) {
+    if ((res.status === 404 || res.status === 400) && i < IMAGE_MODELS.length - 1) {
       lastErr = new Error(`Modèle image indisponible (${model}, 404).`);
       continue;
     }

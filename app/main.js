@@ -12,6 +12,8 @@ import { analyzeDeck } from './engine/narrative.js';
 import { preloadMetaphors, generateConceptsForDeck, buildThreeDirections } from './engine/creative.js';
 import { getUniverse, familyToKind, computeSlideLayout, resolvePalette } from './engine/layout.js';
 import { selectBestImage, isImageStale, computeAspectRatioForBox } from './engine/visual.js';
+import { buildStyleBible, buildSlideImagePrompt, buildCompactPrompt, applyRefinement, planProviders, generateCustomImage, PROVIDER_LABELS } from './engine/imagegen.js';
+import { getOpenAIKey, setOpenAIKey, generateImageWithOpenAI } from './openai.js';
 
 preloadLexicon().catch(() => {});
 preloadMetaphors().catch(() => {});
@@ -120,9 +122,10 @@ function setStatus(id, msg, type = '') {
 }
 
 function updateKeyBadge() {
-  const ok = !!getGeminiKey();
-  $('key-dot').classList.toggle('ok', ok);
-  $('key-label').textContent = ok ? 'Gemini prêt' : 'Clé Gemini';
+  const g = !!getGeminiKey();
+  const o = !!getOpenAIKey();
+  $('key-dot').classList.toggle('ok', g || o);
+  $('key-label').textContent = g && o ? 'Gemini + OpenAI' : g ? 'Gemini prêt' : o ? 'OpenAI prêt' : 'Clés IA';
 }
 
 function updateVoiceToggle() {
@@ -641,14 +644,47 @@ function setProjectSwitchLocked(locked) {
   });
 }
 
+
+/* ---------- Images sur mesure (V4) ---------- */
+function currentPaletteHex() {
+  const base = THEMES[state.themeId] || THEMES.executif;
+  const p = state.customPalette && state.customPalette.bg ? { ...base, ...state.customPalette } : base;
+  return { bg: p.bg, ink: p.ink, accent: p.accent };
+}
+
+function currentDirectionId() {
+  return state.directions?.[state.activeDirection]?.id || 'metaphor';
+}
+
+function currentStyleBible() {
+  return buildStyleBible({ palette: currentPaletteHex(), directionId: currentDirectionId(), audience: effectiveAudience() });
+}
+
+function activeConceptOf(s) {
+  return Array.isArray(s?.concepts) ? (s.concepts[s.conceptChosen?.index ?? 0] || s.concepts[0]) : null;
+}
+
+function hasAnyAiKey() {
+  return !!(getGeminiKey() || getOpenAIKey());
+}
+
+function imageProviderImpl(slide, concept, bible) {
+  return {
+    gemini: (p, r, sig) => generateImageWithGemini(p, sig, r),
+    openai: (p, r, sig) => generateImageWithOpenAI(p, r, sig),
+    pollinations: (_p, _r, sig) => generateFreeImagePollinations(buildCompactPrompt(slide, concept || {}, bible), Math.floor(Math.random() * 999999), 'photo', 0, sig)
+  };
+}
+
 async function generateAllMissingImages() {
   if (state.generating) return;
   const targets = state.slides
     .map((s, i) => ({ s, i }))
     .filter(({ s }) => !s.image && !NON_IMAGE_KINDS.includes(s.kind) && s.imageMeta?.chosenBy !== 'user');
   if (!targets.length) { setStatus('stage3-status', 'Toutes les images sont déjà prêtes !', 'ok'); return; }
-  const useGemini = !!getGeminiKey();
-  const providerLabel = useGemini ? 'Gemini' : 'Photothèque libre (sans clé)';
+  const useAI = hasAnyAiKey();
+  const providerLabel = useAI ? 'Images IA sur mesure' : 'Photothèque libre (sans clé)';
+  const bible = currentStyleBible();
   const myDeckVersion = deckVersion;
 
   state.generating = true;
@@ -673,32 +709,41 @@ async function generateAllMissingImages() {
       if (state.stopRequested || genAbort.signal.aborted || deckVersion !== myDeckVersion) break;
       const activeConcept = Array.isArray(s.concepts) ? (s.concepts[s.conceptChosen?.index ?? 0] || s.concepts[0]) : null;
       const layout = computeSlideLayout(s, state.format, state.universeId);
-      const prompt = activeConcept?.imagePrompt || (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace';
+      const ratioForSlide = computeAspectRatioForBox(layout.imageBox);
+      const prompt = useAI
+        ? buildSlideImagePrompt(s, activeConcept || {}, bible, { aspectRatio: ratioForSlide })
+        : (activeConcept?.imagePrompt || (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace');
       s.imagePrompt = prompt;
       $('gen-progress-text').textContent = `Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`;
       $('gen-progress-fill').style.width = `${Math.round((done / targets.length) * 100)}%`;
       s.loading = true;
       if (state.active === i) await renderSlideToCanvas($('slide-canvas'), s, i, state.slides.length, meta());
       try {
-        if (useGemini) {
-          const ratio = computeAspectRatioForBox(layout.imageBox);
+        if (useAI) {
+          const ratio = ratioForSlide;
+          const providers = planProviders({ hasGemini: !!getGeminiKey(), hasOpenAI: !!getOpenAIKey(), allowFree: false });
           let curPrompt = prompt;
           let imgData = null;
+          let usedProvider = '';
           let check = null;
           for (let attempt = 0; attempt < 3; attempt++) {
-            imgData = await generateImageWithGemini(curPrompt, genAbort.signal, ratio);
-            check = await verifyImageWithGemini(imgData, s.analysis?.keyMessage || s.title, genAbort.signal);
+            const out = await generateCustomImage({ prompt: curPrompt, aspectRatio: ratio, signal: genAbort.signal, providers, impl: imageProviderImpl(s, activeConcept, bible) });
+            imgData = out.dataUrl;
+            usedProvider = out.provider;
+            check = getGeminiKey() ? await verifyImageWithGemini(imgData, s.analysis?.keyMessage || s.title, genAbort.signal).catch(() => null) : null;
             const rejected = check && (check.hasBrand || check.hasChild || check.contradictsText || check.score < 7);
             if (!rejected || !check?.correctedPrompt) break;
-            curPrompt = check.correctedPrompt;
+            curPrompt = `${check.correctedPrompt} ${bible.styleLine}`;
           }
           if (deckVersion !== myDeckVersion || state.slides[i] !== s) break;
           s.image = await compressImageDataUrl(imgData);
           if (check?.focal) s.layout = { ...(s.layout || {}), focal: check.focal, chosenBy: 'auto' };
+          s.imagePrompt = curPrompt;
           s.imageMeta = {
-            source: 'gemini',
-            creator: 'Gemini',
+            source: usedProvider || 'gemini',
+            creator: PROVIDER_LABELS[usedProvider] || 'IA',
             license: 'IA',
+            styleBibleId: bible.id,
             sourceUrl: '',
             score: check ? Number((check.score / 10).toFixed(2)) : 0.8,
             verified: !!check,
@@ -844,6 +889,7 @@ $('btn-voice-out').addEventListener('click', () => { state.voiceReadout = !state
 
 $('btn-key').addEventListener('click', () => {
   $('gemini-key-input').value = getGeminiKey();
+  if ($('openai-key-input')) $('openai-key-input').value = getOpenAIKey();
   $('key-dialog').returnValue = '';
   $('key-dialog').showModal();
 });
@@ -856,12 +902,14 @@ $('gemini-key-input').addEventListener('keydown', e => {
 $('btn-clear-key').addEventListener('click', () => {
   $('gemini-key-input').value = '';
   setGeminiKey('');
+  if ($('openai-key-input')) { $('openai-key-input').value = ''; setOpenAIKey(''); }
   updateKeyBadge();
   $('key-dialog').close('clear');
 });
 $('key-dialog').addEventListener('close', () => {
   if ($('key-dialog').returnValue === 'save') {
     setGeminiKey($('gemini-key-input').value);
+    if ($('openai-key-input')) setOpenAIKey($('openai-key-input').value);
     updateKeyBadge();
   }
 });
@@ -1270,38 +1318,58 @@ async function runFreeAiImage() {
 $('btn-free-ai').addEventListener('click', runFreeAiImage);
 $('btn-free-4').addEventListener('click', () => runOpenverseSearch(true));
 
-$('btn-regen-one').addEventListener('click', async () => {
+async function regenerateSlideImage(instruction = '') {
   const targetIdx = state.active;
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
-  if (!getGeminiKey()) { $('key-dialog').returnValue = ''; $('key-dialog').showModal(); return; }
   if (!ensureImageKindForSlide(targetSlide)) return;
+  const myDeck = deckVersion;
+  const bible = currentStyleBible();
+  const concept = activeConceptOf(targetSlide) || {};
+  const layout = computeSlideLayout(targetSlide, state.format, state.universeId);
+  const ratio = computeAspectRatioForBox(layout.imageBox);
   const typed = $('ov-query').value.trim();
-  const prompt = typed || $('edit-prompt').value.trim() || `${STYLE_PROMPTS[state.imageStyle]}. Subject: ${targetSlide.title}`;
+  let prompt = typed
+    ? buildSlideImagePrompt(targetSlide, { ...concept, scene: typed }, bible, { aspectRatio: ratio })
+    : (targetSlide.imagePrompt && /Art direction:/.test(targetSlide.imagePrompt)
+      ? targetSlide.imagePrompt
+      : buildSlideImagePrompt(targetSlide, concept, bible, { aspectRatio: ratio }));
+  let applied = [];
+  if (instruction) ({ prompt, applied } = applyRefinement(prompt, instruction));
+  const providers = planProviders({ hasGemini: !!getGeminiKey(), hasOpenAI: !!getOpenAIKey(), allowFree: true });
   targetSlide.imagePrompt = prompt;
   $('edit-prompt').value = prompt;
-  $('btn-regen-one').disabled = true;
+  ['btn-regen-one', 'btn-img-refine'].forEach(id => { if ($(id)) $(id).disabled = true; });
   targetSlide.loading = true;
   await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
-  setStatus('stage3-status', `Création sur mesure avec Gemini (« ${prompt.slice(0, 42)} »)…`);
+  setStatus('stage3-status', instruction ? `Nouvelle image : ${applied.join(', ')}…` : 'Création de l’image sur mesure…');
   try {
-    const ratio = state.format === '16:9' ? '16:9' : '4:5';
-    const imgData = await generateImageWithGemini(prompt, null, ratio);
-    targetSlide.image = await compressImageDataUrl(imgData);
-    targetSlide.imageMeta = { source: 'gemini', creator: 'Gemini', license: 'IA', sourceUrl: '', score: 0.85, verified: false, chosenBy: 'user' };
+    const out = await generateCustomImage({ prompt, aspectRatio: ratio, providers, impl: imageProviderImpl(targetSlide, concept, bible) });
+    if (deckVersion !== myDeck || state.slides[targetIdx] !== targetSlide) return;
+    targetSlide.image = await compressImageDataUrl(out.dataUrl);
+    targetSlide.imageMeta = { source: out.provider, creator: PROVIDER_LABELS[out.provider] || 'IA', license: 'IA', sourceUrl: '', score: 0.8, verified: false, styleBibleId: bible.id, textHash: hashSlideText(targetSlide), chosenBy: 'user' };
     targetSlide.loading = false;
     if (state.active === targetIdx) await renderStudio(false);
     await updateSingleThumb(targetIdx);
     saveLocal(true);
-    setStatus('stage3-status', 'Image Gemini générée !', 'ok');
+    const fallbackNote = out.errors.length ? ` (repli après : ${out.errors.join(' ; ')})` : '';
+    setStatus('stage3-status', `Image créée avec ${PROVIDER_LABELS[out.provider] || out.provider}${fallbackNote}.`, 'ok');
   } catch (e) {
     targetSlide.loading = false;
     if (state.active === targetIdx) await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
     setStatus('stage3-status', e.message, 'err');
   } finally {
-    $('btn-regen-one').disabled = false;
+    ['btn-regen-one', 'btn-img-refine'].forEach(id => { if ($(id)) $(id).disabled = false; });
   }
+}
+
+$('btn-regen-one').addEventListener('click', () => regenerateSlideImage(''));
+$('btn-img-refine')?.addEventListener('click', () => {
+  const instr = $('img-refine-input').value.trim();
+  if (!instr) { setStatus('stage3-status', 'Écrivez une consigne, par exemple « plus chaleureux » ou « vue de dessus ».', 'err'); return; }
+  regenerateSlideImage(instr);
 });
+$('img-refine-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('btn-img-refine').click(); } });
 
 // Free commercial stock photo search (Openverse + Wikimedia Commons)
 async function runOpenverseSearch(fromSlide = false) {
