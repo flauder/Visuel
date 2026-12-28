@@ -465,10 +465,9 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T, fontCfg = null) {
   const gapY = Math.round(h * 0.06);
   const cw = (w - gapX * (cols - 1)) / cols;
   // Cellules plafonnées (pas de grands vides) et grille centrée verticalement dans la zone.
-  const ch = Math.min((h - gapY * (rows - 1)) / rows, Math.max(190, cw * 0.72));
-  y += Math.max(0, (h - (ch * rows + gapY * (rows - 1))) / 2);
+  const chAvail = (h - gapY * (rows - 1)) / rows;
   const listMode = cols === 1;
-  const k = Math.max(0.55, Math.min(1.15, cw / 430, ch / (listMode ? 200 : 300)));
+  const k = Math.max(0.55, Math.min(1.15, cw / 430, chAvail / (listMode ? 200 : 300)));
   const icons = pickIcons(items);
 
   const lineColor = exec ? (T.line || '#2b2a27') : hexAlpha(T.ink, 0.16);
@@ -476,8 +475,24 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T, fontCfg = null) {
   const labelWeight = exec ? 400 : (fontCfg?.titleWeight || 800);
   const isSerif = /serif/i.test(labelFont) && !/sans-serif/i.test(labelFont.split(',')[0]);
   const baseLabel = Math.round((isSerif ? 54 : 40) * k);
-  const descSize = Math.max(17, Math.round(23 * k));
+  const descSize = Math.max(19, Math.round(23 * k));
   const descLH = Math.round(descSize * 1.42);
+  const descMaxW = Math.min(cw * (listMode ? 0.8 : 0.92), descSize * (listMode ? 32 : 19));
+
+  // Hauteur de cellule = contenu mesuré (libellé, description) + respiration, bornée par la zone :
+  // jamais de grandes cellules vides ; le reste de la zone est réparti au-dessus et au-dessous.
+  let natural = 0;
+  for (const it of items) {
+    ctx.font = `${labelWeight} ${baseLabel}px ${labelFont}`;
+    const ll = Math.min(2, wrapText(ctx, it.label || '', cw - 4, 2).length || 1);
+    ctx.font = `400 ${descSize}px Inter, sans-serif`;
+    const dl = it.desc ? wrapText(ctx, it.desc, descMaxW, listMode ? 2 : 3).length : 0;
+    const hgt = (listMode ? 100 : 126) * k + (ll - 1) * baseLabel * 1.08
+      + (dl ? descSize * 1.75 + (dl - 1) * descLH + descSize * 0.4 : baseLabel * 0.3);
+    natural = Math.max(natural, hgt);
+  }
+  const ch = Math.min(chAvail, Math.max(150 * k, natural + 70 * k));
+  y += Math.max(0, (h - (ch * rows + gapY * (rows - 1))) / 2);
 
   items.forEach((it, i) => {
     const cx = x + (i % cols) * (cw + gapX);
@@ -515,7 +530,6 @@ function drawPillarsGrid(ctx, x, y, w, h, pillars, T, fontCfg = null) {
       const descTop = labelBottom + Math.round(descSize * 1.75);
       const room = cy + ch - descTop + descLH * 0.4;
       const maxLines = Math.max(1, Math.min(listMode ? 2 : 3, Math.floor(room / descLH) + 1));
-      const descMaxW = Math.min(cw * (listMode ? 0.8 : 0.92), descSize * (listMode ? 32 : 19));
       wrapText(ctx, it.desc, descMaxW, maxLines).forEach((l, li) => ctx.fillText(l, cx, descTop + li * descLH, descMaxW));
     }
   });
@@ -1662,23 +1676,130 @@ function drawSideBySideSlide(ctx, slide, preloadedImg, layout, T, fontCfg, corne
   drawAttributionFooter(ctx, slide, T, W, H, M);
 }
 
-// Zone du schéma (unités slide) : identique au préchargement AntV et au dessin.
-function diagramBox(slide, isWide, layout, W, M) {
-  if (isWide) {
-    const b = layout.imageBox;
-    return { x: b.x, y: b.y, w: b.w, h: b.h };
-  }
-  const isLong = String(slide.title || '').trim().length > 60;
-  const y = isLong ? 372 : 338;
-  const h = isLong ? 610 : 645;
-  return { x: M, y, w: W - M * 2, h };
-}
-
 // Schéma AntV Infographic (image SVG préparée par app/infographic.js) dessiné dans sa zone.
 function drawAntvDiagram(ctx, img, box) {
   if (!img || !img.complete || !img.naturalWidth) return false;
   ctx.drawImage(img, box.x, box.y, box.w, box.h);
   return true;
+}
+
+/* ---------- Mise en page des schémas (piliers, cycle, frise) ---------- */
+
+const DIAGRAM_LAYOUT_KINDS = new Set(['pillars', 'cycle', 'timeline']);
+
+// Titre en deux phrases → seconde phrase en accent, sur sa propre ligne (règle générale, quel que soit le texte).
+function splitTitleSentences(title) {
+  const flat = String(title || '').replace(/\s*\n\s*/g, ' ').trim();
+  const parts = flat.split(/(?<=[.!?…])\s+(?=[A-ZÀ-ÖØ-Ý«"“])/u).map(t => t.trim()).filter(Boolean);
+  return parts.length === 2 && parts.every(t => t.length >= 3) ? parts : null;
+}
+
+// Légende d'un schéma qui ne fait que répéter ses éléments (ou le titre) : jamais affichée.
+function isRedundantDiagramCaption(slide) {
+  const cap = String(slide.caption || '').trim();
+  if (!cap || isDuplicateCaption(slide.title, cap)) return true;
+  const norm = t => String(t).toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, ' ').trim();
+  const capNorm = norm(cap);
+  const items = slide.kind === 'cycle'
+    ? (slide.cycleSteps || slide.analysis?.cycleSteps || slide.pillars || [])
+    : (slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems || []);
+  const diagNorm = norm(items.map(it => String(it).split('|')[0]).join(' '));
+  return diagNorm.length >= 10 && !!capNorm && (diagNorm.includes(capNorm) || capNorm.includes(diagNorm));
+}
+
+function fitTitleGroups(ctx, title, maxW, maxLines, startSize, minSize, fontCfg, weight) {
+  const raw = String(title || '').trim();
+  const parts = (splitTitleSentences(raw) || [raw]).map(t => fontCfg.uppercase ? t.toUpperCase() : t);
+  let size = fontCfg.uppercase ? Math.round(startSize * 0.88) : startSize;
+  for (;;) {
+    ctx.font = `${weight} ${size}px ${fontCfg.titleFont}`;
+    const infos = parts.map(t => wrapTextInfo(ctx, t, maxW, maxLines));
+    const n = infos.reduce((a, g) => a + g.lines.length, 0);
+    const fits = n <= maxLines && !infos.some(g => g.truncated || g.lines.some(l => ctx.measureText(l).width > maxW));
+    if (fits) return { size, groups: infos.map(g => g.lines) };
+    if (size <= minSize) return { size, groups: parts.map(t => wrapText(ctx, t, maxW, maxLines + 4)) };
+    size = Math.max(minSize, size - 4);
+  }
+}
+
+// Calcule la grille de la slide (sans rien dessiner) : la zone du schéma est connue avant le
+// préchargement AntV, et identique pour la vignette, la slide active et les exports.
+function computeDiagramFrame(ctx, slide, isWide, layout, T, fontCfg, W, H, M) {
+  const weight = fontCfg.titleWeight || (T.isExec ? 400 : 800);
+  const serif = /serif/i.test(fontCfg.titleFont.split(',')[0]) && !/sans-serif/i.test(fontCfg.titleFont.split(',')[0]);
+  const long = String(slide.title || '').trim().length > 60;
+  const capText = isRedundantDiagramCaption(slide) ? '' : String(slide.caption || '').trim();
+  const cols = [slide.leftCol, slide.rightCol].map(c => String(c || '').split('|').map(t => t.trim()).filter(Boolean).join(' ')).filter(Boolean);
+  const subText = [capText, cols.join(' · ')].filter(Boolean).join('\n');
+  const maxW = isWide ? layout.textBox.w : W - M * 2;
+  const start = Math.round((isWide ? (serif ? 76 : 58) : (serif ? 96 : 72)) * (long ? 0.78 : 1));
+  const title = fitTitleGroups(ctx, slide.title || '', maxW, isWide ? 4 : 3, start, isWide ? 34 : 40, fontCfg, weight);
+  const lh = Math.round(title.size * (serif ? 1.04 : 1.1));
+  const nLines = title.groups.reduce((a, g) => a + g.length, 0);
+  const capSize = isWide ? 27 : 32;
+  const capLH = Math.round(capSize * 1.42);
+  ctx.font = `400 ${capSize}px Inter, sans-serif`;
+  const capLines = subText ? wrapText(ctx, subText, isWide ? maxW : Math.min(maxW, 880), isWide ? 6 : 3) : [];
+  const titleH = Math.round(title.size * 0.78) + (nLines - 1) * lh + Math.round(title.size * 0.24);
+  const capGap = Math.round(capSize * 1.1);
+  const capH = capLines.length ? capGap + Math.round(capSize * 0.78) + (capLines.length - 1) * capLH : 0;
+
+  if (isWide) {
+    const b = layout.imageBox;
+    const blockH = titleH + capH;
+    const top = Math.round(Math.max(150, Math.min(b.y + (b.h - blockH) / 2, H - 90 - blockH)));
+    return {
+      title, lh, capLines, capSize, capLH, weight,
+      titleTop: top, capTop: top + titleH + capGap, ruleY: top - 34, x: M, maxW,
+      box: { x: b.x, y: b.y, w: b.w, h: b.h }, footerY: null
+    };
+  }
+  const titleTop = 150;
+  const capTop = titleTop + titleH + capGap;
+  const footerY = H - 118;
+  const boxTop = Math.round(titleTop + titleH + capH + (capLines.length ? 48 : 60));
+  const boxBottom = footerY - 52;
+  return {
+    title, lh, capLines, capSize, capLH, weight,
+    titleTop, capTop, ruleY: null, x: M, maxW,
+    box: { x: M, y: boxTop, w: W - M * 2, h: Math.max(320, boxBottom - boxTop) }, footerY
+  };
+}
+
+function drawDiagramFrame(ctx, frame, T, fontCfg, W, M, index, total, titleAlign) {
+  const { title, lh } = frame;
+  const center = titleAlign === 'center' && frame.footerY !== null;
+  const tx = center ? W / 2 : frame.x;
+  ctx.textAlign = center ? 'center' : 'left';
+  if (frame.ruleY !== null) {
+    ctx.fillStyle = T.accent;
+    ctx.fillRect(frame.x, frame.ruleY, 56, T.isExec ? 1 : 2);
+  }
+  ctx.font = `${frame.weight} ${title.size}px ${fontCfg.titleFont}`;
+  let y = frame.titleTop + Math.round(title.size * 0.78);
+  title.groups.forEach((lines, gi) => {
+    ctx.fillStyle = gi === 0 ? T.ink : T.accent;
+    lines.forEach(l => { ctx.fillText(l, tx, y, frame.maxW); y += lh; });
+  });
+  if (frame.capLines.length) {
+    ctx.fillStyle = T.muted;
+    ctx.font = `400 ${frame.capSize}px Inter, sans-serif`;
+    frame.capLines.forEach((l, i) => ctx.fillText(l, tx, frame.capTop + Math.round(frame.capSize * 0.78) + i * frame.capLH, frame.maxW));
+  }
+  ctx.textAlign = 'left';
+  if (frame.footerY !== null) {
+    ctx.fillStyle = T.isExec ? (T.line || '#2b2a27') : hexAlpha(T.ink, 0.12);
+    ctx.fillRect(M, frame.footerY, W - M * 2, 1);
+    if (total > 1 && index < total - 1) {
+      ctx.fillStyle = T.isExec ? (T.secondary || T.muted) : T.muted;
+      ctx.font = '400 22px Inter, sans-serif';
+      ctx.fillText('Glissez pour la suite', M, frame.footerY + 46, W - M * 2);
+      ctx.strokeStyle = T.accent;
+      ctx.lineWidth = 1.5;
+      const ax = W - M - 2, ay = frame.footerY + 38;
+      ctx.beginPath(); ctx.moveTo(ax - 34, ay); ctx.lineTo(ax, ay); ctx.moveTo(ax - 9, ay - 8); ctx.lineTo(ax, ay); ctx.lineTo(ax - 9, ay + 8); ctx.stroke();
+    }
+  }
 }
 
 export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}) {
@@ -1712,13 +1833,19 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   const M = layout.margins.x;
   const scale = typeof meta.scale === 'number' && meta.scale > 0 && meta.scale <= 2 ? meta.scale : 1;
 
-  // Préchargement asynchrone du schéma AntV (piliers, cycle, frise) ; null → dessin canvas d'origine.
+  // Grille des slides schéma (titre, légende, zone du schéma, pied de page) calculée avant le
+  // préchargement AntV pour que la zone soit la même partout (vignette, slide active, exports).
+  const diagFrame = DIAGRAM_LAYOUT_KINDS.has(slide.kind)
+    ? computeDiagramFrame(canvas.getContext('2d'), slide, isWide, layout, T, fontCfg, W, H, M)
+    : null;
+  // Préchargement asynchrone du schéma AntV (cycle, frise) ; null → dessin canvas d'origine.
   let antvImg = null;
-  let antvBox = null;
-  if (ANTV_KINDS.has(slide.kind)) {
-    antvBox = diagramBox(slide, isWide, layout, W, M);
+  if (diagFrame && ANTV_KINDS.has(slide.kind)) {
     try {
-      antvImg = await getDiagramImage(slide, T, { boxW: antvBox.w, boxH: antvBox.h, wide: isWide });
+      antvImg = await getDiagramImage(slide, T, {
+        boxW: diagFrame.box.w, boxH: diagFrame.box.h, wide: isWide,
+        isStale: () => canvasRenderTokens.get(canvas) !== myToken
+      });
     } catch {
       antvImg = null;
     }
@@ -1844,6 +1971,21 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     return true;
   }
 
+  if (diagFrame) {
+    drawDiagramFrame(ctx, diagFrame, T, fontCfg, W, M, index, total, titleAlign);
+    const b = diagFrame.box;
+    const steps = slide.cycleSteps || slide.analysis?.cycleSteps || slide.pillars;
+    const items = slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems;
+    if (antvImg && drawAntvDiagram(ctx, antvImg, b)) { /* schéma AntV */ }
+    else if (slide.kind === 'cycle') drawCycleDiagram(ctx, b.x, b.y, b.w, b.h, T, steps);
+    else if (slide.kind === 'pillars') {
+      if (isWide) drawPillarsGrid(ctx, b.x + 8, b.y + 24, b.w - 16, b.h - 48, items, T, fontCfg);
+      else drawPillarsGrid(ctx, b.x, b.y, b.w, b.h, items, T, fontCfg);
+    } else drawTimeline(ctx, b.x, b.y, b.w, b.h, items, T);
+    drawAttributionFooter(ctx, slide, T, W, H, M);
+    return true;
+  }
+
   const isLongTitle = String(slide.title || '').trim().length > 60;
 
   if (isWide) {
@@ -1875,7 +2017,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 
     if (slide.caption) {
       ctx.fillStyle = T.muted;
-      ctx.font = '500 26px Inter, sans-serif';
+      ctx.font = '400 26px Inter, sans-serif';
       wrapText(ctx, slide.caption, leftW, 4).forEach((l, i) => ctx.fillText(l, M, Math.max(390, titleBottom + 32) + i * 38, leftW));
     }
 
@@ -1893,13 +2035,8 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     }
 
     const vx = layout.imageBox.x, vy = layout.imageBox.y, vw = layout.imageBox.w, vh = layout.imageBox.h;
-    const cycleSteps = slide.cycleSteps || slide.analysis?.cycleSteps || slide.pillars;
-    const pillarItems = slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems;
-    if (antvImg && drawAntvDiagram(ctx, antvImg, antvBox)) { /* schéma AntV */ }
-    else if (slide.kind === 'cycle') drawCycleDiagram(ctx, vx, vy, vw, vh, T, cycleSteps);
-    else if (slide.kind === 'pillars') drawPillarsGrid(ctx, vx + 8, vy + 24, vw - 16, vh - 48, pillarItems, T, fontCfg);
-    else if (slide.kind === 'timeline') drawTimeline(ctx, vx, vy, vw, vh, pillarItems, T);
-    else if (slide.kind === 'split') drawSplitCompare(ctx, vx, vy, vw, vh, slide, T);
+    // Piliers, cycle et frise : voir drawDiagramFrame (retour anticipé plus haut).
+    if (slide.kind === 'split') drawSplitCompare(ctx, vx, vy, vw, vh, slide, T);
     else if (slide.kind === 'quote') drawQuoteStage(ctx, vx, vy, vw, vh, slide, T);
     else if (slide.kind === 'radar') drawRadarChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
     else if (slide.kind === 'bar') drawBarChart(ctx, vx, vy, vw, vh, slide, T, cornerCfg.r);
@@ -1940,18 +2077,8 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 
   const stageY = slide.kind === 'closing' ? 255 : (isLongTitle ? 372 : 338);
   const stageH = slide.kind === 'closing' ? 855 : (isLongTitle ? 610 : 645);
-  const cycleSteps45 = slide.cycleSteps || slide.analysis?.cycleSteps || slide.pillars;
-  const pillarItems45 = slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems;
-
-  if (antvImg && drawAntvDiagram(ctx, antvImg, antvBox)) {
-    /* schéma AntV */
-  } else if (slide.kind === 'cycle') {
-    drawCycleDiagram(ctx, 0, stageY, W, stageH, T, cycleSteps45);
-  } else if (slide.kind === 'pillars') {
-    drawPillarsGrid(ctx, M, stageY + 16, W - M * 2, stageH - 32, pillarItems45, T, fontCfg);
-  } else if (slide.kind === 'timeline') {
-    drawTimeline(ctx, 0, stageY, W, stageH, pillarItems45, T);
-  } else if (slide.kind === 'split') {
+  // Piliers, cycle et frise : voir drawDiagramFrame (retour anticipé plus haut).
+  if (slide.kind === 'split') {
     drawSplitCompare(ctx, 0, stageY, W, stageH, slide, T);
   } else if (slide.kind === 'quote') {
     drawQuoteStage(ctx, 0, stageY, W, stageH, slide, T);
@@ -2023,8 +2150,8 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     ctx.fillText(rSub || '', W * 0.72, footY + 134, 420);
     ctx.textAlign = 'left';
     if (slide.caption) {
-      ctx.fillStyle = T.ink;
-      ctx.font = '700 32px Inter, sans-serif';
+      ctx.fillStyle = T.muted;
+      ctx.font = '400 32px Inter, sans-serif';
       wrapText(ctx, slide.caption, W - M * 2, 2).forEach((l, k) => ctx.fillText(l, M, footY + 218 + k * 42));
     }
   } else if (slide.kind === 'cover') {
@@ -2067,22 +2194,15 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
       if (rS) ctx.fillText(rS, W / 2 + 16, nextY + 38, colW);
       nextY += 108;
     }
-    if (slide.caption) {
-      const capNorm = String(slide.caption).toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, ' ').trim();
-      const diagItems = slide.kind === 'pillars'
-        ? (slide.pillars?.length ? slide.pillars : slide.analysis?.enumItems || [])
-        : (slide.kind === 'cycle' ? (slide.cycleSteps || slide.analysis?.cycleSteps || []) : []);
-      const diagNorm = diagItems.map(it => String(it).split('|')[0]).join(' ').toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, ' ').trim();
-      const isRedundantDiagCaption = diagNorm.length >= 10 && capNorm && (diagNorm.includes(capNorm) || capNorm.includes(diagNorm));
-      if (!isRedundantDiagCaption) {
-        ctx.fillStyle = T.ink;
-        ctx.font = '700 36px Inter, sans-serif';
-        wrapText(ctx, slide.caption, W - M * 2, 3).forEach((l, k) => ctx.fillText(l, M, nextY + k * 48));
-      }
+    if (slide.caption && !isDuplicateCaption(slide.title, slide.caption)) {
+      // Légende sous le visuel : Inter 400, couleur douce (charte), jamais en gras blanc.
+      ctx.fillStyle = T.muted;
+      ctx.font = '400 34px Inter, sans-serif';
+      wrapText(ctx, slide.caption, W - M * 2, 3).forEach((l, k) => ctx.fillText(l, M, nextY + k * 48));
     }
   } else if (slide.caption) {
-    ctx.fillStyle = T.ink;
-    ctx.font = '700 34px Inter, sans-serif';
+    ctx.fillStyle = T.muted;
+    ctx.font = '400 32px Inter, sans-serif';
     wrapText(ctx, slide.caption, W - M * 2, 2).forEach((l, k) => ctx.fillText(l, M, footY + 96 + k * 44));
   }
   drawAttributionFooter(ctx, slide, T, W, H, M);

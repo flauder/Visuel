@@ -102,29 +102,42 @@ export function iconColorOn(accent) {
 
 // Noms vérifiés dans le registre de @antv/infographic 0.2.20 (getTemplates()).
 // structure : remplace la structure du modèle (même type, options de colonnes).
-export function chooseTemplate(kind, count, wide) {
+export function chooseTemplate(kind, count, wide, opts = {}) {
   const n = Math.max(2, Math.min(MAX_ITEMS, count | 0));
   if (kind === 'cycle') {
-    // Anneau resserré et plus fin que le réglage d'origine (180/120/310) : texte plus grand une
-    // fois cadré dans la zone, trait plus sobre.
-    // Anneau plus petit et plus fin que le réglage d'origine (180/120/310) : une fois cadré dans
-    // la zone, le texte est plus grand. Distance des libellés calculée pour ne jamais chevaucher
-    // les pastilles : rayon + pastille + demi-largeur du libellé + marge.
-    const ring = { outerRadius: 100, innerRadius: 89, iconBgRadius: 26, iconRadius: 23, iconSize: 22 };
-    const itemWidth = 190;
+    // Anneau fin et large : l'anneau occupe la scène (et non les libellés), ce qui laisse au
+    // centre la place d'un libellé court. Distance des libellés calculée pour ne jamais
+    // chevaucher les pastilles : rayon + pastille + demi-largeur du libellé + marge.
+    const ring = { outerRadius: 175, innerRadius: 166, iconBgRadius: 30, iconRadius: 27, iconSize: 25 };
+    // Largeur des libellés ajustée au plus long quand il n'y a pas de description : des libellés
+    // courts (« Agir ») ne réservent plus 200 unités de part et d'autre, l'anneau grandit d'autant.
+    const items = Array.isArray(opts.items) ? opts.items : [];
+    const charW = opts.serif ? 11.5 : 16;
+    const longest = items.reduce((m, it) => Math.max(m, String(it.label || '').length), 0);
+    const itemWidth = items.length && items.every(it => !it.desc)
+      ? Math.max(110, Math.min(200, Math.ceil(longest * charW) + 14))
+      : 200;
     return {
       template: 'sequence-circular-underline-text',
       dataKey: 'sequences',
-      structure: { type: 'sequence-circular', ...ring, gapAngle: 4, itemDistance: ring.outerRadius + ring.iconBgRadius + itemWidth / 2 + 16 },
+      structure: { type: 'sequence-circular', ...ring, gapAngle: 4, itemDistance: ring.outerRadius + ring.iconBgRadius + itemWidth / 2 + 14 },
       itemType: 'underline-text',
       itemWidth,
-      fontSizes: { label: 24, desc: 16 }
+      ring,
+      fontSizes: { label: 26, desc: 16 }
     };
   }
   if (kind === 'timeline') {
     // Frise verticale sobre dans les deux formats (les variantes 3D / zigzag sont trop voyantes).
     // Les pictogrammes sont posés sur le fond : trait en couleur d'accent.
-    return { template: 'sequence-timeline-simple', dataKey: 'sequences', iconOn: 'background', fontSizes: { label: 22 } };
+    // Éléments élargis (440 au lieu de la largeur par défaut) : descriptions sur une ligne et frise
+    // qui occupe la zone au lieu d'une colonne étroite au centre.
+    return {
+      template: 'sequence-timeline-simple', dataKey: 'sequences', iconOn: 'background',
+      structure: { type: 'sequence-timeline', gap: 26, showStepLabels: false },
+      itemType: 'simple', itemWidth: 440, itemProps: { positionV: 'middle' },
+      fontSizes: { label: 24, desc: 17 }
+    };
   }
   // Piliers (non branché par défaut, voir ANTV_KINDS) : grille 2 colonnes.
   const columns = wide || n === 4 ? 2 : Math.min(3, n);
@@ -147,6 +160,7 @@ export function buildThemeSpec(T = {}) {
     textFont: 'Inter',
     labelFont: exec ? 'Instrument Serif' : 'Inter',
     labelWeight: exec ? '400' : '700',
+    inkColor: hex(T.ink, exec ? '#ece8e1' : '#0A1130'),
     descColor: hex(T.muted, exec ? '#b9b5ae' : '#5B647A')
   };
 }
@@ -157,8 +171,8 @@ export function buildInfographicSyntax(slide, T, opts = {}) {
   if (!slide || !['pillars', 'cycle', 'timeline'].includes(slide.kind)) return null;
   const items = getDiagramItems(slide);
   if (items.length < 2) return null;
-  const choice = chooseTemplate(slide.kind, items.length, !!opts.wide);
   const theme = buildThemeSpec(T);
+  const choice = chooseTemplate(slide.kind, items.length, !!opts.wide, { items, serif: theme.labelFont !== 'Inter' });
   const icons = pickIcons(items);
   const iconColor = choice.iconOn === 'background' ? theme.colorPrimary : iconColorOn(theme.colorPrimary);
   const lines = [`infographic ${choice.template}`];
@@ -172,6 +186,7 @@ export function buildInfographicSyntax(slide, T, opts = {}) {
       lines.push('  items');
       lines.push(`    - ${choice.itemType}`);
       lines.push(`      width ${choice.itemWidth}`);
+      for (const [k, v] of Object.entries(choice.itemProps || {})) lines.push(`      ${k} ${v}`);
     }
   }
   lines.push('data', `  ${choice.dataKey}`);
@@ -197,7 +212,25 @@ export function buildInfographicSyntax(slide, T, opts = {}) {
   if (choice.fontSizes?.label) lines.push(`      font-size ${choice.fontSizes.label}`);
   lines.push('    desc', `      fill ${theme.descColor}`);
   if (choice.fontSizes?.desc) lines.push(`      font-size ${choice.fontSizes.desc}`);
-  return { syntax: lines.join('\n') + '\n', template: choice.template, items, icons, theme };
+  const centerLabel = slide.kind === 'cycle' ? cycleCenterLabel(slide) : '';
+  return { syntax: lines.join('\n') + '\n', template: choice.template, items, icons, theme, ring: choice.ring || null, centerLabel };
+}
+
+/* ---------- Libellé central du cycle ---------- */
+
+// Libellé court tiré du texte de la slide (jamais inventé) : champ explicite centerLabel, sinon
+// complément final du titre introduit par « en » / « par » (« Il fonctionne en boucle » → « En boucle »).
+// Rien si le texte ne s'y prête pas.
+export function cycleCenterLabel(slide) {
+  const clean = v => sanitizeText(v, 40).replace(/[.!?…:;,]+$/, '').trim();
+  const explicit = clean(slide?.centerLabel);
+  if (explicit) return explicit.length <= 22 ? explicit : '';
+  const title = String(slide?.title || '').replace(/\s+/g, ' ').trim();
+  const m = /(?:^|\s)((?:en|par)\s+[\p{L}’'-]+(?:\s+[\p{L}’'-]+)?)\s*[.!?…]*$/iu.exec(title);
+  if (!m) return '';
+  const label = clean(m[1]);
+  if (!label || label.length > 18 || label.length === title.replace(/[.!?…]+$/, '').length) return '';
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 /* ---------- Cadrage : rapport de la zone, échelle maximale ---------- */
@@ -227,7 +260,9 @@ const FONT_FILES = [
   ['Instrument Serif', 400, 'instrument-serif-latin-400-normal.woff2']
 ];
 const RENDER_TIMEOUT_MS = 6000;
-const CACHE_MAX = 24;
+// Chaque entrée garde une image SVG décodée à densité 2 (plusieurs Mo une fois rastérisée) : 16 suffisent
+// pour un deck complet en 4:5 et 16:9 sans faire gonfler la mémoire.
+const CACHE_MAX = 16;
 const cache = new Map();
 let libPromise = null;
 let libFailed = false;
@@ -294,6 +329,108 @@ function withTimeout(promise, ms) {
   });
 }
 
+let measureCtx = null;
+function measureText(text, font) {
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  measureCtx.font = font;
+  return measureCtx.measureText(String(text || '')).width;
+}
+
+// Points d'un chemin SVG « M x y L x y A r r rot large sweep x y … » situés sur l'arc de plus grand rayon.
+function arcPoints(d) {
+  const nums = String(d || '').match(/[A-Za-z]|-?\d*\.?\d+(?:e-?\d+)?/g) || [];
+  const pts = [];
+  let i = 0, cur = null, maxR = 0;
+  while (i < nums.length) {
+    const c = nums[i++];
+    if (c === 'M' || c === 'L') { cur = [+nums[i], +nums[i + 1]]; i += 2; }
+    else if (c === 'A') {
+      const r = +nums[i];
+      const end = [+nums[i + 5], +nums[i + 6]];
+      i += 7;
+      if (r >= maxR) {
+        if (r > maxR) { pts.length = 0; maxR = r; }
+        if (cur) pts.push(cur);
+        pts.push(end);
+      }
+      cur = end;
+    } else if (c === 'Z' || c === 'z') { /* fin */ }
+    else i++;
+  }
+  return { pts, r: maxR };
+}
+
+function circumcenter(p) {
+  for (let a = 0; a < p.length; a++) for (let b = a + 1; b < p.length; b++) for (let c = b + 1; c < p.length; c++) {
+    const [ax, ay] = p[a], [bx, by] = p[b], [cx, cy] = p[c];
+    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+    if (Math.abs(d) < 1e-3) continue;
+    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    return [(a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d];
+  }
+  return null;
+}
+
+// Retouches de l'SVG exporté, indépendantes du texte : soulignement à la largeur réelle du libellé
+// et aligné comme lui, libellés en couleur d'encre (accent réservé aux traits), liseré blanc des
+// pastilles remplacé par le fond, libellé central dans l'anneau du cycle.
+async function polishSvg(svg, built) {
+  const theme = built.theme;
+  try { await document.fonts?.load?.(`${theme.labelWeight} 24px "${theme.labelFont}"`); } catch { /* repli */ }
+  const accentRgb = (() => { const n = parseInt(theme.colorPrimary.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; })();
+  svg.querySelectorAll('foreignObject').forEach(fo => {
+    const span = fo.querySelector('span');
+    const holder = fo.parentNode;
+    const rect = holder && holder.nextElementSibling;
+    if (!span) return;
+    // Libellés en accent → encre ; descriptions (couleur douce) inchangées.
+    if (span.style.color.replace(/\s+/g, '') === accentRgb.replace(/\s+/g, '')) span.style.color = theme.inkColor;
+    if (!rect || rect.tagName.toLowerCase() !== 'rect') return;
+    const foX = parseFloat(fo.getAttribute('x')) || 0;
+    const foY = parseFloat(fo.getAttribute('y')) || 0;
+    const foW = parseFloat(fo.getAttribute('width')) || 0;
+    const foH = parseFloat(fo.getAttribute('height')) || 0;
+    const size = parseFloat(span.style.fontSize) || 24;
+    const font = `${span.style.fontWeight || 400} ${size}px ${span.style.fontFamily || 'Inter'}`;
+    const textW = Math.max(size, Math.min(foW, measureText(span.textContent, font)));
+    const right = /right/.test(span.style.textAlign || '');
+    const center = /center/.test(span.style.textAlign || '');
+    rect.setAttribute('x', String(right ? foX + foW - textW : center ? foX + (foW - textW) / 2 : foX));
+    rect.setAttribute('width', String(textW));
+    rect.setAttribute('y', String(foY + foH + 2));
+    rect.setAttribute('height', '1.5');
+  });
+  svg.querySelectorAll('ellipse').forEach(el => {
+    if (/^#fff(fff)?$/i.test(el.getAttribute('fill') || '')) el.setAttribute('fill', theme.colorBg);
+  });
+  if (built.centerLabel && built.ring) {
+    const ringPath = Array.from(svg.querySelectorAll('path')).find(p => / A /.test(p.getAttribute('d') || ''));
+    if (ringPath) {
+      const group = ringPath.parentNode;
+      const all = [];
+      group.querySelectorAll('path').forEach(p => { const { pts, r } = arcPoints(p.getAttribute('d')); if (r >= built.ring.outerRadius - 0.5) all.push(...pts); });
+      const c = circumcenter(all);
+      if (c) {
+        const maxW = built.ring.innerRadius * 1.45;
+        let size = 34;
+        const fam = theme.labelFont;
+        while (size > 16 && measureText(built.centerLabel, `${theme.labelWeight} ${size}px "${fam}"`) > maxW) size -= 2;
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        t.setAttribute('x', String(c[0]));
+        t.setAttribute('y', String(c[1]));
+        t.setAttribute('text-anchor', 'middle');
+        t.setAttribute('dominant-baseline', 'central');
+        t.setAttribute('font-family', fam);
+        t.setAttribute('font-weight', theme.labelWeight);
+        t.setAttribute('font-size', String(size));
+        t.setAttribute('fill', theme.inkColor);
+        t.textContent = built.centerLabel;
+        group.appendChild(t);
+      }
+    }
+  }
+}
+
 async function renderOnce(lib, built, boxW, boxH, density) {
   const parsed = lib.parseSyntax(built.syntax);
   if (parsed.errors?.length) throw new Error('syntaxe AntV refusée : ' + parsed.errors.map(e => e.message).join(' ; '));
@@ -313,9 +450,17 @@ async function renderOnce(lib, built, boxW, boxH, density) {
     const live = host.querySelector('svg');
     if (!live) throw new Error('aucun SVG produit');
     const svg = await lib.exportToSVG(live, { removeBackground: true, embedResources: false });
-    const vb = String(svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    let vb = String(svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
     if (vb.length !== 4 || vb.some(v => !Number.isFinite(v)) || vb[2] <= 0 || vb[3] <= 0) throw new Error('viewBox invalide');
-    const fit = fitViewBox({ x: vb[0], y: vb[1], w: vb[2], h: vb[3] }, boxW, boxH);
+    // Cadrage sur l'emprise réelle du dessin (la viewBox AntV réserve une zone de titre vide) :
+    // le schéma est centré pour de bon et grandit d'autant dans la zone.
+    try {
+      const bb = live.getBBox();
+      if (bb && bb.width > 40 && bb.height > 40) vb = [bb.x, bb.y, bb.width, bb.height];
+    } catch { /* viewBox AntV conservée */ }
+    await polishSvg(svg, built);
+    // Marge de 8 unités : le soulignement abaissé et les jambages ne touchent jamais le bord.
+    const fit = fitViewBox({ x: vb[0] - 8, y: vb[1] - 8, w: vb[2] + 16, h: vb[3] + 16 }, boxW, boxH);
     svg.setAttribute('viewBox', `${fit.x} ${fit.y} ${fit.w} ${fit.h}`);
     svg.setAttribute('width', String(Math.round(boxW * density)));
     svg.setAttribute('height', String(Math.round(boxH * density)));
@@ -349,34 +494,50 @@ function withTimeoutStrict(promise, ms) {
   });
 }
 
+// Demandeurs d'un rendu en attente : si tous sont devenus obsolètes (slide changée, deck changé,
+// frappe suivante) avant que la file n'arrive à ce rendu, il est abandonné sans coût.
+const waiters = new Map();
+
 /**
  * Renvoie une HTMLImageElement prête à dessiner dans une zone boxW × boxH (unités de la slide),
- * ou null (pas de DOM, type non concerné, bibliothèque indisponible, rendu en échec).
+ * ou null (pas de DOM, type non concerné, bibliothèque indisponible, rendu en échec ou abandonné).
+ * isStale (facultatif) : () => true quand le demandeur n'a plus besoin du résultat.
  */
-export function getDiagramImage(slide, T, { boxW, boxH, wide = false, density = 2 } = {}) {
+export function getDiagramImage(slide, T, { boxW, boxH, wide = false, density = 2, isStale = null } = {}) {
   if (!hasDom() || !slide || !ANTV_KINDS.has(slide.kind) || !(boxW > 0 && boxH > 0)) return Promise.resolve(null);
   const built = buildInfographicSyntax(slide, T, { wide });
   if (!built) return Promise.resolve(null);
-  const key = keyOf(`${built.syntax}|${Math.round(boxW)}x${Math.round(boxH)}@${density}`);
+  const key = keyOf(`${built.syntax}|${built.centerLabel}|${Math.round(boxW)}x${Math.round(boxH)}@${density}`);
+  const checks = waiters.get(key);
+  if (checks) checks.push(isStale);
   if (cache.has(key)) {
     const val = cache.get(key);
     cache.delete(key);
     cache.set(key, val);
     return val;
   }
-  const job = queue.then(async () => {
+  waiters.set(key, [isStale]);
+  const run = async () => {
+    const list = waiters.get(key) || [];
+    if (list.length && list.every(fn => typeof fn === 'function' && fn())) return null;
     const lib = await loadLib();
     if (!lib) return null;
     try {
       return await renderOnce(lib, built, boxW, boxH, density);
     } catch (err) {
       console.warn('[infographic] repli sur le dessin canvas :', err?.message || err);
-      cache.delete(key);
       return null;
     }
+  };
+  // Délai compté à partir du début du rendu (pas de l'attente dans la file) ; la file avance sur
+  // cette version bornée : un rendu bloqué (décodage, export) ne peut plus geler les suivants.
+  const guarded = queue.then(() => withTimeout(run(), RENDER_TIMEOUT_MS * 2)).then(img => {
+    waiters.delete(key);
+    // Échec, délai ou abandon : rien n'est mémorisé, la prochaine demande retentera.
+    if (!img && cache.get(key) === guarded) cache.delete(key);
+    return img;
   });
-  queue = job.catch(() => null);
-  const guarded = withTimeout(job, RENDER_TIMEOUT_MS * 2);
+  queue = guarded.catch(() => null);
   if (cache.size >= CACHE_MAX) {
     const oldest = cache.keys().next().value;
     if (oldest !== undefined) cache.delete(oldest);

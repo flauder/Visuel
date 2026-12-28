@@ -4,8 +4,9 @@ import fs from 'node:fs';
 
 import {
   ANTV_KINDS, sanitizeText, parseItems, getDiagramItems, chooseTemplate,
-  buildInfographicSyntax, buildThemeSpec, fitViewBox, iconColorOn, getDiagramImage
+  buildInfographicSyntax, buildThemeSpec, fitViewBox, iconColorOn, getDiagramImage, cycleCenterLabel
 } from '../app/infographic.js';
+import { slideAtCount } from '../app/engine/animate.js';
 import { pickIcon, pickIcons, iconSvgMarkup, ICONS, NEUTRAL_ICONS } from '../app/engine/icons.js';
 import * as antv from '../vendor/antv-infographic.esm.js';
 import { THEMES } from '../app/renderer.js';
@@ -162,5 +163,32 @@ test('sw.js : nouveaux fichiers dans CORE et version incrémentée', () => {
   for (const f of ['./app/infographic.js', './app/engine/icons.js', './vendor/lucide-icons.esm.js', './vendor/antv-infographic.esm.js']) {
     assert.ok(sw.includes(`'${f}'`), f);
   }
-  assert.match(sw, /const VERSION='studio-editorial-v7\.4'/);
+  // Version au moins égale à celle qui a introduit AntV (7.4) : chaque livraison l'incrémente.
+  const m = /const VERSION='studio-editorial-v7\.(\d+)'/.exec(sw);
+  assert.ok(m && Number(m[1]) >= 4, 'VERSION du service worker à incrémenter');
+});
+
+test('Cycle : libellé central tiré du titre, jamais inventé', () => {
+  assert.equal(cycleCenterLabel({ kind: 'cycle', title: 'Il fonctionne en boucle' }), 'En boucle');
+  assert.equal(cycleCenterLabel({ kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.' }), '');
+  assert.equal(cycleCenterLabel({ kind: 'cycle', title: 'Le cycle', centerLabel: 'Amélioration continue' }), 'Amélioration continue');
+  assert.equal(cycleCenterLabel({ kind: 'cycle', title: '' }), '');
+  const built = buildInfographicSyntax({ kind: 'cycle', title: 'On progresse par itérations', cycleSteps: ['Tester', 'Mesurer', 'Ajuster'] }, EXEC);
+  assert.equal(built.centerLabel, 'Par itérations');
+  assert.equal(built.syntax.includes('Par itérations'), false, 'le libellé central n’entre pas dans la syntaxe AntV');
+});
+
+test('Cycle : libellés courts → largeur réduite, anneau plus grand ; descriptions → largeur pleine', () => {
+  const short = chooseTemplate('cycle', 4, false, { items: [{ label: 'Agir' }, { label: 'Planifier' }, { label: 'Observer' }, { label: 'Vérifier' }], serif: true });
+  const withDesc = chooseTemplate('cycle', 4, false, { items: [{ label: 'Agir', desc: 'Exécuter' }], serif: true });
+  assert.ok(short.itemWidth < withDesc.itemWidth);
+  assert.ok(short.itemWidth >= 110);
+  assert.ok(short.structure.itemDistance > short.structure.outerRadius + short.ring.iconBgRadius + short.itemWidth / 2);
+});
+
+test('Animation : les étiquettes du cycle et de la frise ne sont pas recomptées (un seul rendu AntV)', () => {
+  const tl = { kind: 'timeline', title: '3 étapes', pillars: ['Étape 1 | 30 jours', 'Étape 2 | 60 jours'] };
+  assert.deepEqual(slideAtCount(tl, 0.3).pillars, tl.pillars);
+  const pl = { kind: 'pillars', title: 'x', pillars: ['A | 30 jours'] };
+  assert.notDeepEqual(slideAtCount(pl, 0.3).pillars, pl.pillars);
 });
