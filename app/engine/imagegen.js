@@ -5,6 +5,8 @@
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
+export const PROVIDER_LABELS = { gemini: 'Gemini', openai: 'OpenAI', pollinations: 'IA gratuite' };
+
 const COLOR_NAMES = [
   ['#FAF7F2', 'warm ivory'], ['#FFFFFF', 'pure white'], ['#0A1130', 'deep navy'], ['#155EEF', 'electric blue'],
   ['#0b0b0a', 'warm black'], ['#ece8e1', 'off-white'], ['#b9a27a', 'muted champagne gold'], ['#C2410C', 'burnt terracotta'],
@@ -244,10 +246,11 @@ export async function generateCustomImage({ prompt, aspectRatio = '16:9', signal
       if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
         return { dataUrl, provider: name, errors };
       }
-      errors.push(`${name} : réponse sans image`);
+      errors.push(`${PROVIDER_LABELS[name] || name} : réponse sans image`);
     } catch (e) {
       if (isFatalForChain(e)) throw e;
-      errors.push(`${name} : ${e?.message || e}`);
+      const msg = String(e?.message || e);
+      errors.push(`${PROVIDER_LABELS[name] || name} : ${/failed to fetch|networkerror|load failed/i.test(msg) ? 'réseau indisponible' : msg}`);
     }
   }
   const err = new Error(errors.length ? `Aucun fournisseur d'images n'a abouti (${errors.join(' ; ')}).` : 'Aucun fournisseur d\'images disponible.');
@@ -255,7 +258,6 @@ export async function generateCustomImage({ prompt, aspectRatio = '16:9', signal
   throw err;
 }
 
-export const PROVIDER_LABELS = { gemini: 'Gemini', openai: 'OpenAI', pollinations: 'IA gratuite' };
 
 /** Version courte du prompt (220 caractères) pour le générateur gratuit, qui tronque les prompts longs. */
 export function buildCompactPrompt(slide = {}, concept = {}, bible = buildStyleBible()) {
