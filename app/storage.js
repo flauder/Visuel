@@ -122,6 +122,11 @@ export function saveProjectState(stateSnap) {
     });
     const slideKeys = keysOf(rawSlides);
     const dirKeys = rawDirs.map(d => (Array.isArray(d?.slides) ? keysOf(d.slides) : null));
+    // Images momentanément illisibles (IndexedDB indisponible à la restauration) : leur référence est
+    // réécrite telle quelle et la base n'est pas élaguée tant que la restauration reste incomplète.
+    const pendingKeys = new Set();
+    const pendingOf = s => (!(typeof s?.image === 'string' && s.image.startsWith('data:image/')) && typeof s?.pendingImageRef === 'string' && s.pendingImageRef ? s.pendingImageRef : null);
+    [rawSlides, ...rawDirs.map(d => d?.slides)].forEach(list => (Array.isArray(list) ? list : []).forEach(s => { const k = pendingOf(s); if (k) pendingKeys.add(k); }));
 
     const hasImages = desiredImages.size > 0;
     const db = await STORAGE_openDb();
@@ -166,6 +171,8 @@ export function saveProjectState(stateSnap) {
     const withRefs = (list, keys) => list.map((s, idx) => {
       const copy = { ...s };
       if (keys[idx]) copy.image = STORAGE_IDB_PREFIX + keys[idx];
+      else if (pendingOf(s)) copy.image = STORAGE_IDB_PREFIX + s.pendingImageRef;
+      delete copy.pendingImageRef;
       return copy;
     });
     const clone = {
@@ -175,6 +182,7 @@ export function saveProjectState(stateSnap) {
     if (rawDirs.length) {
       clone.directions = rawDirs.map((d, i) => (dirKeys[i] ? { ...d, slides: withRefs(d.slides, dirKeys[i]) } : d));
     }
+    delete clone.restoreIncomplete;
 
     try {
       localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(clone));
@@ -190,7 +198,7 @@ export function saveProjectState(stateSnap) {
     }
 
     // Step 4: prune orphaned keys only after localStorage metadata succeeded
-    if (db) {
+    if (db && !pendingKeys.size) {
       try {
         const orphans = [...existingKeys].filter(k => !desiredImages.has(k));
         if (orphans.length) {
@@ -201,9 +209,11 @@ export function saveProjectState(stateSnap) {
       } catch {} finally {
         try { db.close(); } catch {}
       }
+    } else if (db) {
+      try { db.close(); } catch {}
     }
 
-    return { ok: true, idb: !!db, stripped: false, writtenImages: writtenCount };
+    return { ok: true, idb: !!db, stripped: false, writtenImages: writtenCount, pendingImages: pendingKeys.size };
   });
 }
 
@@ -223,29 +233,54 @@ export async function loadProjectState() {
   const needsIdb = allSlides.some(isRef);
   const hasInline = allSlides.some(s => typeof s?.image === 'string' && s.image.startsWith('data:image/'));
 
+  let pending = 0;
   if (needsIdb) {
+    // Une image momentanément illisible n'est jamais remplacée par une chaîne vide définitive :
+    // sa référence est gardée (pendingImageRef) et réécrite par les sauvegardes suivantes.
+    const markPending = s => { s.pendingImageRef = s.image.slice(STORAGE_IDB_PREFIX.length); s.image = ''; pending++; };
     const db = await STORAGE_openDb();
     if (db) {
       try {
         for (const s of allSlides) {
-          if (isRef(s)) {
-            const key = s.image.slice(STORAGE_IDB_PREFIX.length);
-            const val = await STORAGE_tx(db, 'readonly', store => store.get(key));
-            s.image = typeof val === 'string' ? val : '';
-          }
+          if (!isRef(s)) continue;
+          const key = s.image.slice(STORAGE_IDB_PREFIX.length);
+          let val;
+          try { val = await STORAGE_tx(db, 'readonly', store => store.get(key)); } catch { markPending(s); continue; }
+          if (typeof val === 'string') s.image = val;
+          else s.image = ''; // clé absente de la base : image réellement manquante
         }
-      } catch {
-        allSlides.forEach(s => { if (isRef(s)) s.image = ''; });
       } finally {
         try { db.close(); } catch {}
       }
     } else {
-      allSlides.forEach(s => { if (isRef(s)) s.image = ''; });
+      allSlides.forEach(s => { if (isRef(s)) markPending(s); });
     }
   }
+  if (pending) saved.restoreIncomplete = pending;
 
   if (hasInline) {
     saveProjectState(saved).catch(() => {});
   }
   return saved;
+}
+
+/** Nouvelle tentative de lecture des images restées en attente (base de nouveau disponible).
+ * @returns {Promise<number>} nombre d'images retrouvées */
+export async function resolvePendingImages(lists = []) {
+  const slides = lists.flatMap(l => (Array.isArray(l) ? l : [])).filter(s => s && !s.image && typeof s.pendingImageRef === 'string');
+  if (!slides.length) return 0;
+  const db = await STORAGE_openDb();
+  if (!db) return 0;
+  let n = 0;
+  try {
+    for (const s of slides) {
+      let val;
+      try { val = await STORAGE_tx(db, 'readonly', store => store.get(s.pendingImageRef)); } catch { continue; }
+      if (typeof val === 'string') { s.image = val; delete s.pendingImageRef; n++; }
+      else delete s.pendingImageRef; // absente de la base : rien à attendre
+    }
+  } finally {
+    try { db.close(); } catch {}
+  }
+  return n;
 }

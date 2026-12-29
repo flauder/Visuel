@@ -50,6 +50,7 @@ const CORE=[
  './app/engine/imgheader.js',
  './app/engine/dirsync.js',
  './app/engine/chartdata.js',
+ './app/engine/projectfile.js',
  './fonts/instrument-serif-latin-400-normal.woff2',
  './fonts/inter-latin-400-normal.woff2','./fonts/inter-latin-500-normal.woff2','./fonts/inter-latin-600-normal.woff2','./fonts/inter-latin-700-normal.woff2','./fonts/inter-latin-800-normal.woff2',
  './fonts/inter-latin-ext-400-normal.woff2','./fonts/inter-latin-ext-500-normal.woff2','./fonts/inter-latin-ext-600-normal.woff2','./fonts/inter-latin-ext-700-normal.woff2','./fonts/inter-latin-ext-800-normal.woff2',

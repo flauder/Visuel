@@ -4,6 +4,7 @@
 import { processFile, listImports, saveImport, deleteImport, galleryOf, kindOfFile, ACCEPT_ATTR, MAX_IMPORTS } from './imports.js';
 import { analyzeColumn, dataBlockHeader, buildDataBlock, upsertBlock, splitDataBlocks, insertDataSlides } from './engine/tabular.js';
 import { assignPhotos } from './engine/photo.js';
+import { MAX_IMPORTED_SLIDES } from './engine/normalize.js';
 
 const TYPE_LABEL = { image: 'Photo', heic: 'Photo', pdf: 'PDF', xlsx: 'Excel', csv: 'CSV', xls: 'Excel', other: 'Fichier' };
 const TYPE_ICON = { image: 'image', heic: 'image', pdf: 'file-text', xlsx: 'file-spreadsheet', csv: 'file-spreadsheet', xls: 'file-spreadsheet', other: 'file-up' };
@@ -229,7 +230,8 @@ async function onListAction(e) {
   } else if (act === 'insert' && e.type === 'click') {
     const slides = tableAnalyses(rec).flatMap(a => a.slides);
     const n = D.insertSlidesNow(slides);
-    D.setStatus('stage1-status', `${n} slide${n > 1 ? 's' : ''} de données insérée${n > 1 ? 's' : ''} dans les trois directions.`, 'ok');
+    const left = slides.length - n;
+    D.setStatus('stage1-status', `${n} slide${n > 1 ? 's' : ''} de données insérée${n > 1 ? 's' : ''} dans les trois directions.${left > 0 ? ` ${left} non insérée${left > 1 ? 's' : ''} : limite de ${MAX_IMPORTED_SLIDES} pages.` : ''}`, left > 0 ? 'err' : 'ok');
     return;
   } else return;
   syncTableBrief(rec);
@@ -268,9 +270,11 @@ export function prepareAnalysis(idea) {
   return { text: text || fallback, dataSlides };
 }
 
-export function withDataSlides(slides, dataSlides, normalize, directionId = '') {
+export function withDataSlides(slides, dataSlides, normalize, directionId = '', max = MAX_IMPORTED_SLIDES) {
   if (!dataSlides.length) return slides;
-  const prepared = dataSlides.map(s => normalize({ ...s, ...(directionId ? { directionId } : {}) }));
+  // Limite commune de pages : un deck plus long ne pourrait plus être rouvert
+  const room = Math.max(0, max - (slides?.length || 0));
+  const prepared = dataSlides.slice(0, room).map(s => normalize({ ...s, ...(directionId ? { directionId } : {}) }));
   return insertDataSlides(slides, prepared);
 }
 

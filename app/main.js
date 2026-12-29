@@ -5,9 +5,10 @@ import { generatePostWithGemini, interpretEditWithGemini, getGeminiKey, setGemin
 import { renderSlideToCanvas, clearImgCache, THEMES, VISUAL_STYLES, FONT_STYLES, BG_TEXTURES, CORNER_STYLES, SLIDE_KINDS, getDefaultChartData } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
-import { saveProjectState, loadProjectState, compressImageDataUrl } from './storage.js';
+import { fitProjectFile, checkProjectFileSize, PROJECT_FORMAT } from './engine/projectfile.js';
+import { saveProjectState, loadProjectState, compressImageDataUrl, resolvePendingImages } from './storage.js';
 import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, normalizeProject, normalizePalette, safeJsonParse, MAX_IMPORTED_SLIDES, VALID_KINDS } from './engine/normalize.js';
-import { applyToAllDirections, syncTextAcross } from './engine/dirsync.js';
+import { applyToAllDirections, syncTextAcross, contentSnapshot, contentDiff } from './engine/dirsync.js';
 import { checkImageLimits, checkDataUrlLimits, MAX_IMAGE_BYTES } from './engine/imgheader.js';
 import { preloadLexicon, hashSlideText, getLexicon } from './engine/semantic.js';
 import { initImports, prepareAnalysis, withDataSlides, placePhotos, renderGallery, renderSourceList } from './importui.js';
@@ -325,14 +326,36 @@ function setSaveIndicator(text, isWarn = false) {
   el.classList.toggle('warn', isWarn);
 }
 
+/** Listes de slides de toutes les directions (la direction active est `state.slides`). */
+function allSlideLists() {
+  return [state.slides, ...(state.directions || []).map((d, i) => (i === state.activeDirection ? null : d?.slides)).filter(Array.isArray)];
+}
+function hasPendingImages() {
+  return allSlideLists().some(l => l.some(s => s && !s.image && s.pendingImageRef));
+}
+/** Images restées illisibles à la restauration : nouvelle lecture dès que la base répond. */
+async function retryPendingImages() {
+  if (!hasPendingImages()) return 0;
+  const n = await resolvePendingImages(allSlideLists());
+  if (n) {
+    clearImgCache();
+    if (state.step === 3) await renderStudio(true);
+    setSaveIndicator(`${n} image${n > 1 ? 's' : ''} retrouvée${n > 1 ? 's' : ''} dans ce navigateur`, false);
+  }
+  return n;
+}
+
 function saveLocal(immediate = false) {
   markUserMutated();
   const write = async () => {
+    try { await retryPendingImages(); } catch { /* nouvelle tentative à la prochaine sauvegarde */ }
     // La direction active est dans `slides` : elle n'est pas écrite une seconde fois dans `directions`
     const snap = { ...state, directions: packDirections(state.directions, state.activeDirection), generating: false, exporting: false, stopRequested: false };
     const res = await saveProjectState(snap);
     if (!res.ok) {
       setSaveIndicator(res.error || 'Sauvegarde locale indisponible', true);
+    } else if (res.pendingImages) {
+      setSaveIndicator(`Enregistré · ${res.pendingImages} image${res.pendingImages > 1 ? 's' : ''} en attente de relecture (conservée${res.pendingImages > 1 ? 's' : ''})`, true);
     } else if (res.stripped) {
       setSaveIndicator('Projet sauvé sans les images (stockage saturé)', true);
     } else {
@@ -1354,10 +1377,13 @@ async function runAnalyze() {
     const dirs = Array.isArray(res.directions) && res.directions.length
       ? res.directions.map(d => ({ ...d, slides: (d.slides || []).map(sl => normalizeSlide({ ...sl, image: '' })) }))
       : [];
+    const baseLen = (dirs[0]?.slides || res.slides || []).length;
     dirs.forEach(d => { d.slides = withDataSlides(d.slides, prep.dataSlides, normalizeSlide, d.id || ''); });
     state.directions = dirs;
     state.activeDirection = 0;
     state.slides = dirs[0]?.slides || withDataSlides(res.slides.map(s => normalizeSlide({ ...s, image: '' })), prep.dataSlides, normalizeSlide);
+    const droppedData = prep.dataSlides.length - (state.slides.length - baseLen);
+    if (droppedData > 0) fallbackNote = [fallbackNote, `${droppedData} slide${droppedData > 1 ? 's' : ''} de données non ajoutée${droppedData > 1 ? 's' : ''} (limite de ${MAX_DECK_SLIDES} pages).`].filter(Boolean).join(' ');
     // Photos importées : placées sur les slides photo (sens, cadre, netteté), sans IA
     const placed = placeImportedPhotos();
     armAutoImages(true);
@@ -1436,7 +1462,7 @@ $('btn-generate-all').addEventListener('click', () => { goStep(3); generateAllMi
 
 /* Trois directions synchronisées : texte et structure communs, forme et visuels propres à chaque direction. */
 function cloneSlideFor(slide, dir) {
-  const c = normalizeSlide({ ...slide, image: '', imageMeta: undefined, layout: undefined });
+  const c = normalizeSlide({ ...slide, image: '', imageMeta: undefined, layout: undefined, pendingImageRef: undefined });
   if (dir?.id) c.directionId = dir.id;
   return c;
 }
@@ -1444,7 +1470,16 @@ function syncTextToDirections(index, patch, previousTitle = null) {
   syncDirectionSlides();
   syncTextAcross(state.directions, state.activeDirection, index, patch, { activeLen: state.slides.length, previousTitle });
 }
+/** Limite commune de pages (ajout manuel, commandes, données importées, restauration, import .json). */
+const MAX_DECK_SLIDES = MAX_IMPORTED_SLIDES;
+function deckLimitMessage() {
+  return `Limite de ${MAX_DECK_SLIDES} pages atteinte : supprimez une page avant d’en ajouter (au-delà, le projet ne pourrait pas être rouvert).`;
+}
 function structuralEditAll(op) {
+  if (op?.type === 'insert' && state.slides.length >= MAX_DECK_SLIDES) {
+    setStatus(state.step === 2 ? 'stage2-status' : 'stage3-status', deckLimitMessage(), 'err');
+    return false;
+  }
   syncDirectionSlides();
   if (Array.isArray(state.directions) && state.directions.length) {
     applyToAllDirections(state.directions, state.activeDirection, state.slides, op, cloneSlideFor);
@@ -1452,6 +1487,7 @@ function structuralEditAll(op) {
     applyToAllDirections([], 0, state.slides, op, cloneSlideFor);
   }
   syncDirectionSlides();
+  return true;
 }
 
 // Storyboard editing
@@ -1476,6 +1512,7 @@ $('sb-list').addEventListener('click', e => {
   renderStoryboard(); saveLocal(true);
 });
 $('btn-add-slide').addEventListener('click', () => {
+  if (state.slides.length >= MAX_DECK_SLIDES) { setStatus('stage2-status', deckLimitMessage(), 'err'); return; }
   structuralEditAll({ type: 'insert', at: Math.max(1, state.slides.length - 1), slide: {
     kind: 'photo', title: 'Nouvelle idée clé.', caption: 'Votre conclusion ici.',
     visualMetaphor: 'Métaphore visuelle à définir', imagePrompt: STYLE_PROMPTS[state.imageStyle], image: ''
@@ -1630,6 +1667,7 @@ $('missing-actions')?.addEventListener('click', async e => {
   if (!b || !s) return;
   const act = b.dataset.missing;
   if (act === 'data-warning') return;
+  const beforeContent = contentSnapshot(s);
   if (act === 'add-photo') {
     if (NON_IMAGE_KINDS.includes(s.kind)) {
       s.kind = 'photo-round';
@@ -1666,6 +1704,8 @@ $('missing-actions')?.addEventListener('click', async e => {
   } else if (act === 'fill-chart') {
     $('edit-chart')?.focus();
   }
+  const contentPatch = contentDiff(beforeContent, s);
+  if (Object.keys(contentPatch).length) syncTextToDirections(state.active, contentPatch, beforeContent.title);
   renderMissingBox(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
   updateSingleThumb(state.active);
@@ -1677,10 +1717,9 @@ let editRaf = 0;
   $(id)?.addEventListener('input', () => {
     const s = state.slides[state.active]; if (!s) return;
     const prevTitle = s.title;
+    const before = contentSnapshot(s);
     s.title = $('edit-title').value;
     s.caption = $('edit-caption').value;
-    // Titre et conclusion : communs aux trois directions
-    syncTextToDirections(state.active, { title: s.title, caption: s.caption }, prevTitle);
     s.leftCol = $('edit-left').value;
     s.rightCol = $('edit-right').value;
     s.imagePrompt = $('edit-prompt').value;
@@ -1691,6 +1730,10 @@ let editRaf = 0;
     if (QUOTE_KINDS.includes(s.kind) && $('edit-quote')) {
       s.quote = $('edit-quote').value;
     }
+    // Contenu commun aux trois directions (titre, conclusion, chiffres, données, listes, citation) :
+    // seuls les champs réellement modifiés sont recopiés ; forme et visuels restent propres à chaque direction
+    const patch = contentDiff(before, s);
+    if (Object.keys(patch).length) syncTextToDirections(state.active, patch, prevTitle);
     renderMissingBox(s);
     cancelAnimationFrame(editRaf);
     const targetIdx = state.active;
@@ -1949,6 +1992,10 @@ $('btn-export-png').addEventListener('click', async () => {
 function buildProjectFile() {
   syncDirectionSlides();
   return {
+  projectFormat: PROJECT_FORMAT,
+  // Brief d'origine et diagnostic : restaurés à l'ouverture (vidés s'ils sont absents du fichier)
+  idea: state.idea || '',
+  diagnostic: state.diagnostic || null,
   author: state.author,
   tagline: state.tagline,
   theme: state.theme,
@@ -1977,7 +2024,25 @@ function buildProjectFile() {
   directions: packDirections(state.directions, state.activeDirection)
   };
 }
-$('btn-save-json').addEventListener('click', () => exportJson(buildProjectFile()));
+$('btn-save-json').addEventListener('click', async () => {
+  const btn = $('btn-save-json');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    // Poids vérifié avant le téléchargement : tout fichier enregistré est réimportable (même plafond)
+    const project = buildProjectFile();
+    const fit = await fitProjectFile(project, { compress: compressImageDataUrl });
+    if (!fit.ok) { setStatus('stage3-status', fit.error, 'err'); return; }
+    exportJson(fit.json, project.theme);
+    setStatus('stage3-status', fit.recompressed
+      ? `Projet enregistré (${(fit.bytes / 1048576).toFixed(1).replace('.', ',')} Mo) : ${fit.recompressed} image${fit.recompressed > 1 ? 's' : ''} recompressée${fit.recompressed > 1 ? 's' : ''} dans le fichier pour qu’il reste réimportable.`
+      : `Projet enregistré (${(fit.bytes / 1048576).toFixed(1).replace('.', ',')} Mo).`, 'ok');
+  } catch (e) {
+    setStatus('stage3-status', `Enregistrement impossible : ${e?.message || e}`, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
 $('btn-load-json').addEventListener('click', () => {
   if (state.generating) return;
   $('file-json').click();
@@ -1985,8 +2050,9 @@ $('btn-load-json').addEventListener('click', () => {
 $('file-json').addEventListener('change', e => {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
   if (state.generating) return;
-  if (f.size > 15 * 1024 * 1024) {
-    setStatus('stage3-status', 'Fichier JSON trop volumineux (max 15 Mo).', 'err');
+  const tooBig = checkProjectFileSize(f.size);
+  if (tooBig) {
+    setStatus('stage3-status', tooBig, 'err');
     return;
   }
   if (!confirmOverwriteIfImages('ouvrir ce fichier projet')) return;
@@ -2024,6 +2090,8 @@ $('file-json').addEventListener('change', e => {
       state.tone = proj.tone;
       state.pageCount = proj.pageCount;
       state.diagnostic = normalized.diagnostic;
+      // Brief du projet ouvert, jamais celui du projet précédent (vide s'il est absent du fichier)
+      state.idea = typeof d.idea === 'string' ? d.idea.slice(0, 200000) : '';
       state.fontPair = normalizeFontSettings(d.fontPair);
       $('btn-brand-clear')?.classList.toggle('hidden', !state.brandPalette);
       const imported = restoreDirections(normalized.slides, d.directions, proj.directionIndex);
@@ -2035,7 +2103,12 @@ $('file-json').addEventListener('change', e => {
       renderDaBox();
       saveLocal(true);
       goStep(3);
-      setStatus('stage3-status', `Projet chargé (${normalized.slides.length} pages).`, 'ok');
+      // Images du fichier refusées au contrôle d'en-tête (dimensions ou format) : signalées, jamais décodées
+      const isImg = v => typeof v === 'string' && /^data:image\//i.test(v);
+      const rawList = [...(d.slides || []), ...(Array.isArray(d.directions) ? d.directions.flatMap(x => (Array.isArray(x?.slides) ? x.slides : [])) : [])].map(x => x?.image).concat([d.brandLogo]).filter(isImg);
+      const refusedList = rawList.filter(v => !/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(v) || checkDataUrlLimits(v));
+      const refused = refusedList.length;
+      setStatus('stage3-status', `Projet chargé (${normalized.slides.length} pages).${refused ? ` ${refused} image${refused > 1 ? 's' : ''} refusée${refused > 1 ? 's' : ''} (format ou dimensions hors limites).` : ''}`, refused ? 'err' : 'ok');
     } catch (err) { setStatus('stage3-status', err.message || 'Fichier JSON non reconnu ou invalide.', 'err'); }
   };
   r.readAsText(f);
@@ -2158,6 +2231,17 @@ loadProjectState().then(saved => {
     renderDaBox();
     updateTabAvailability();
     if (state.brandPalette) $('btn-brand-clear')?.classList.remove('hidden');
+    if (saved.slides.length > MAX_IMPORTED_SLIDES) {
+      setStatus('stage1-status', `Projet enregistré de ${saved.slides.length} pages : seules les ${MAX_IMPORTED_SLIDES} premières sont reprises (limite commune).`, 'err');
+    }
+    if (saved.restoreIncomplete) {
+      delete state.restoreIncomplete;
+      // Stockage d'images momentanément indisponible : références gardées, nouvelle lecture régulière
+      setSaveIndicator(`${saved.restoreIncomplete} image${saved.restoreIncomplete > 1 ? 's' : ''} momentanément illisible${saved.restoreIncomplete > 1 ? 's' : ''} : conservée${saved.restoreIncomplete > 1 ? 's' : ''}, nouvelle lecture en cours`, true);
+      let tries = 0;
+      const again = () => { retryPendingImages().then(n => { if (!n && hasPendingImages() && ++tries < 6) setTimeout(again, 5000 * tries); }).catch(() => {}); };
+      setTimeout(again, 3000);
+    }
   }
 }).catch(() => {});
 
@@ -2184,6 +2268,7 @@ initImports({
   ensureImageKind: slide => ensureImageKindForSlide(slide),
   insertSlidesNow: dataSlides => {
     if (!dataSlides.length) return 0;
+    const before = state.slides.length;
     if (state.directions?.length) {
       syncDirectionSlides();
       state.directions.forEach(d => { d.slides = withDataSlides(d.slides || [], dataSlides, normalizeSlide, d.id || ''); });
@@ -2196,7 +2281,8 @@ initImports({
     updateTabAvailability();
     if (state.step === 2) renderStoryboard();
     if (state.step === 3) renderStudio(true);
-    return dataSlides.length;
+    // Limite commune de pages : seules les slides qui tiennent sont insérées (le reste est signalé)
+    return state.slides.length - before;
   },
   afterImageChange: async indices => {
     syncDirectionSlides();
@@ -2277,6 +2363,7 @@ async function applyEditActions(actions) {
       done.push(`slide ${a.slide} en ${(SLIDE_KINDS.find(k => k.id === a.kind) || {}).label || a.kind}`);
     } else if (a.type === 'addSlide') {
       const at = Math.min(n(), Math.max(0, a.after || state.active + 1));
+      if (n() >= MAX_DECK_SLIDES) { done.push(`aucune slide ajoutée (limite de ${MAX_DECK_SLIDES} pages)`); continue; }
       structuralEditAll({ type: 'insert', at, slide: { kind: a.kind || 'typo', title: a.title || 'Nouvelle idée clé.', caption: a.caption || '', image: '' } });
       state.active = at;
       structural = true;
