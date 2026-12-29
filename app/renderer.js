@@ -9,6 +9,7 @@ import { pickIcons, drawIcon } from './engine/icons.js';
 import { planEntryFor } from './engine/genvisual.js';
 import { drawGenerativeVisual, accentOnDark } from './genart.js';
 import { findContentBox } from './engine/crop.js';
+import { ensureFontsLoaded, applyFontsToContext, resolveFonts } from './fonts.js';
 
 export const THEMES = {
   executif:  { label: 'Exécutif sobre',       bg: '#0b0b0a', surface: '#121210', soft: '#161614', ink: '#ece8e1', muted: '#b9b5ae', secondary: '#86827b', line: '#2b2a27', accent: '#b9a27a', accentAlt: '#a9b4c2', accentLight: '#b9a27a', darkBar: '#0b0b0a', darkText: '#ece8e1', pastels: ['#141412', '#141412', '#141412', '#141412'], pills: ['#1f1e1b', '#1f1e1b', '#1f1e1b', '#1f1e1b'], isExec: true },
@@ -184,7 +185,12 @@ function wrapText(ctx, text, maxW, maxLines = 4) {
   return wrapTextInfo(ctx, text, maxW, maxLines).lines;
 }
 
+// Taille des titres choisie par l'utilisateur (90 à 115 %), fixée au début de chaque rendu synchrone.
+let titleScaleCur = 1;
+
 function fitTitle(ctx, text, maxW, maxLines, startSize, minSize = 22, fontFamily = 'Inter, sans-serif', uppercase = false, fontWeight = 800) {
+  startSize = Math.round(startSize * titleScaleCur);
+  minSize = Math.round(minSize * titleScaleCur);
   const raw = uppercase ? String(text || '').toUpperCase() : String(text || '');
   const floorSize = Math.min(minSize, 24);
   let size = uppercase ? Math.round(startSize * 0.88) : startSize;
@@ -2152,6 +2158,8 @@ function isRedundantDiagramCaption(slide) {
 }
 
 function fitTitleGroups(ctx, title, maxW, maxLines, startSize, minSize, fontCfg, weight) {
+  startSize = Math.round(startSize * titleScaleCur);
+  minSize = Math.round(minSize * titleScaleCur);
   const raw = String(title || '').trim();
   const parts = (splitTitleSentences(raw) || [raw]).map(t => fontCfg.uppercase ? t.toUpperCase() : t);
   let size = fontCfg.uppercase ? Math.round(startSize * 0.88) : startSize;
@@ -2254,6 +2262,11 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
     await document.fonts.ready;
     if (canvasRenderTokens.get(canvas) !== myToken) return false;
   }
+  // Paire de polices choisie : fichiers chargés avant le dessin (sinon la mesure du texte serait fausse)
+  const fontSettings = meta.fontPair || null;
+  const fontsR = resolveFonts(fontSettings);
+  try { await ensureFontsLoaded(fontSettings); } catch { /* polices de repli */ }
+  if (canvasRenderTokens.get(canvas) !== myToken) return false;
 
   const isWide = meta.format === '16:9';
   const needsImg = !NON_IMAGE_RENDER_KINDS.has(slide.kind) && !(isWide && slide.kind === 'closing') && !!slide.image;
@@ -2268,7 +2281,11 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   const baseTheme = THEMES[meta.themeId] || THEMES.executif;
   const T = meta.customPalette && meta.customPalette.bg ? { ...baseTheme, ...meta.customPalette } : baseTheme;
   const styleId = meta.visualStyle || 'editorial';
-  const fontCfg = FONT_STYLES.find(f => f.id === meta.fontStyle) || (T.isExec ? FONT_STYLES[0] : FONT_STYLES[1]);
+  let fontCfg = FONT_STYLES.find(f => f.id === meta.fontStyle) || (T.isExec ? FONT_STYLES[0] : FONT_STYLES[1]);
+  // Paire dont la police de titre est sans sérif : les titres « sérif » prennent ses proportions
+  if (!fontsR.displaySerif && /instrument serif|playfair/i.test(fontCfg.titleFont)) {
+    fontCfg = { ...fontCfg, titleFont: `"${fontsR.display}", system-ui, sans-serif`, titleWeight: fontsR.displayWeight };
+  }
   const cornerCfg = CORNER_STYLES.find(c => c.id === meta.corners) || (T.isExec ? CORNER_STYLES[0] : CORNER_STYLES[1]);
   const titleAlign = meta.titleAlign === 'center' ? 'center' : 'left';
   const W = isWide ? 1600 : 1080;
@@ -2279,6 +2296,8 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
 
   // Grille des slides schéma (titre, légende, zone du schéma, pied de page) calculée avant le
   // préchargement AntV pour que la zone soit la même partout (vignette, slide active, exports).
+  applyFontsToContext(canvas.getContext('2d'), fontSettings);
+  titleScaleCur = fontsR.titleScale;
   const diagFrame = DIAGRAM_LAYOUT_KINDS.has(slide.kind)
     ? computeDiagramFrame(canvas.getContext('2d'), slide, isWide, layout, T, fontCfg, W, H, M)
     : null;
@@ -2287,7 +2306,7 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   if (diagFrame && ANTV_KINDS.has(slide.kind)) {
     try {
       antvImg = await getDiagramImage(slide, T, {
-        boxW: diagFrame.box.w, boxH: diagFrame.box.h, wide: isWide,
+        boxW: diagFrame.box.w, boxH: diagFrame.box.h, wide: isWide, fonts: fontSettings,
         isStale: () => canvasRenderTokens.get(canvas) !== myToken
       });
     } catch {
@@ -2299,6 +2318,9 @@ export async function renderSlideToCanvas(canvas, slide, index, total, meta = {}
   canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d');
   if (scale !== 1) ctx.scale(scale, scale);
+  // Rendu synchrone à partir d'ici : la paire et la taille des titres ne peuvent plus changer en cours
+  applyFontsToContext(ctx, fontSettings);
+  titleScaleCur = fontsR.titleScale;
   activeTreatment = photoTreatmentFor(meta, T);
   renderPos = { index, total };
 
