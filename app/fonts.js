@@ -36,7 +36,12 @@ export function ensureFontsLoaded(settings) {
   const s = normalizeFontSettings(settings);
   const key = `${s.id}|${s.weight}`;
   if (!ready.has(key)) {
-    ready.set(key, Promise.all(filesForSettings(s).map(loadFile)).then(r => r.every(Boolean)));
+    // Un échec (fichier hors ligne, pas encore en cache) n'est pas mémorisé : le rendu suivant réessaie
+    ready.set(key, Promise.all(filesForSettings(s).map(loadFile)).then(r => {
+      const ok = r.every(Boolean);
+      if (!ok) ready.delete(key);
+      return ok;
+    }));
   }
   return ready.get(key);
 }

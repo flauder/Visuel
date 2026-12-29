@@ -369,9 +369,14 @@ function planPalette(T = {}, mode, onDark) {
     const lineInk = darkSlide ? ink : '#ffffff';
     return { paper: base, ink: lineInk, line: rgba(lineInk, 0.55), faint: rgba(lineInk, 0.1), accent: darkSlide ? T.accent : mix(T.accent, '#ffffff', 0.3), fill: mix(base, lineInk, 0.05), side: mix(base, lineInk, 0.1), top: mix(base, lineInk, 0.16), dark: true };
   }
-  const paper = darkSlide ? mix(ink, '#ffffff', 0.15) : mix(bg, ink, 0.045);
-  const lineInk = darkSlide ? bg : ink;
-  return { paper, ink: lineInk, line: rgba(lineInk, 0.62), faint: rgba(lineInk, 0.1), accent: darkSlide ? mix(T.accent, '#000000', 0.25) : T.accent, fill: mix(paper, '#ffffff', 0.35), side: mix(paper, lineInk, 0.1), top: mix(paper, '#ffffff', 0.6), dark: false };
+  // Univers sombre : jamais de papier blanc (aspect maquette, rupture avec la slide). Fond teinté de
+  // l'univers (à peine éclairci), traits à l'encre de l'univers, parcours à l'accent, volumes en valeurs proches.
+  if (darkSlide) {
+    const paper = mix(bg, ink, 0.05);
+    return { paper, ink, line: rgba(ink, 0.4), faint: rgba(ink, 0.07), accent: T.accent || '#b9a27a', fill: mix(bg, ink, 0.1), side: mix(bg, ink, 0.065), top: mix(bg, ink, 0.16), dark: true, night: true };
+  }
+  const paper = mix(bg, ink, 0.045);
+  return { paper, ink, line: rgba(ink, 0.62), faint: rgba(ink, 0.1), accent: T.accent, fill: mix(paper, '#ffffff', 0.35), side: mix(paper, ink, 0.1), top: mix(paper, '#ffffff', 0.6), dark: false };
 }
 
 function drawPlanVisual(ctx, box, spec, T, opts, mode) {
@@ -393,15 +398,22 @@ function drawPlanVisual(ctx, box, spec, T, opts, mode) {
   if (P.paper) {
     const sky = ctx.createLinearGradient(0, box.y, 0, hy);
     sky.addColorStop(0, rgba(P.ink, 0));
-    sky.addColorStop(1, rgba(P.ink, P.dark ? 0.08 : 0.05));
+    sky.addColorStop(1, rgba(P.ink, P.night ? 0.05 : (P.dark ? 0.08 : 0.05)));
     ctx.fillStyle = sky; ctx.fillRect(box.x, box.y, box.w, hy - box.y);
+    if (P.night) {
+      // lueur de l'accent sur l'horizon : profondeur, pas de papier
+      const gl = ctx.createRadialGradient(vp.x, hy, 0, vp.x, hy, Math.max(F.w, F.h) * 0.75);
+      gl.addColorStop(0, rgba(P.accent, 0.14));
+      gl.addColorStop(1, rgba(P.accent, 0));
+      ctx.fillStyle = gl; ctx.fillRect(box.x, box.y, box.w, box.h);
+    }
   }
   // ligne d'horizon bâtie : silhouette lointaine très légère (échelle de la ville)
   {
     const sr = rng((spec.seed || 1) + 7);
     let x = box.x;
-    ctx.fillStyle = rgba(P.ink, P.dark ? 0.07 : 0.06);
-    ctx.strokeStyle = rgba(P.ink, P.dark ? 0.14 : 0.12);
+    ctx.fillStyle = rgba(P.ink, P.night ? 0.045 : (P.dark ? 0.07 : 0.06));
+    ctx.strokeStyle = rgba(P.ink, P.night ? 0.08 : (P.dark ? 0.14 : 0.12));
     ctx.lineWidth = 1;
     while (x < box.x + box.w) {
       const bw = Math.max(8, box.w * (0.025 + sr() * 0.05));
@@ -527,7 +539,7 @@ function drawPlanVisual(ctx, box, spec, T, opts, mode) {
     const bt = g.back(ex, g.yt), bb = g.back(ex, g.yb);
     const t0 = g.back(g.x0, g.yt), t1 = g.back(g.x1, g.yt);
     ctx.lineWidth = b.isMain ? 1.6 : 1.1;
-    ctx.strokeStyle = b.isMain ? rgba(P.ink, 0.85) : P.line;
+    ctx.strokeStyle = b.isMain ? rgba(P.ink, P.night ? 0.72 : 0.85) : P.line;
     // côté
     ctx.beginPath(); ctx.moveTo(ex, g.yt); ctx.lineTo(bt.x, bt.y); ctx.lineTo(bb.x, bb.y); ctx.lineTo(ex, g.yb); ctx.closePath();
     ctx.fillStyle = P.side; ctx.fill(); ctx.stroke();
@@ -578,10 +590,15 @@ function drawPlanVisual(ctx, box, spec, T, opts, mode) {
   // cadre de plan : filet intérieur et repères d'angle
   if (mode === 'panel') {
     const m = Math.max(14, Math.min(box.w, box.h) * 0.035), L = m * 1.3;
-    ctx.strokeStyle = rgba(P.ink, P.dark ? 0.35 : 0.4); ctx.lineWidth = 1.2;
+    ctx.strokeStyle = rgba(P.ink, P.night ? 0.24 : (P.dark ? 0.35 : 0.4)); ctx.lineWidth = 1.2;
     [[box.x + m, box.y + m, 1, 1], [box.x + box.w - m, box.y + m, -1, 1], [box.x + box.w - m, bottom - m, -1, -1], [box.x + m, bottom - m, 1, -1]].forEach(([x, y, sx, sy]) => {
       ctx.beginPath(); ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y); ctx.stroke();
     });
+    if (P.night) {
+      const v = ctx.createRadialGradient(box.x + box.w / 2, box.y + box.h * 0.45, Math.min(box.w, box.h) * 0.3, box.x + box.w / 2, box.y + box.h * 0.45, Math.hypot(box.w, box.h) * 0.62);
+      v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.32)');
+      ctx.fillStyle = v; ctx.fillRect(box.x, box.y, box.w, box.h);
+    }
     if (onDark) {
       const v = ctx.createLinearGradient(0, box.y, 0, bottom);
       v.addColorStop(0, 'rgba(0,0,0,0.25)'); v.addColorStop(0.5, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.35)');

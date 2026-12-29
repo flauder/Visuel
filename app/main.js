@@ -36,7 +36,13 @@ const escapeHtml = s => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;'
 
 let deckVersion = 0;
 let userMutatedState = false;
-function bumpDeckVersion() { deckVersion++; userMutatedState = true; }
+function bumpDeckVersion() {
+  deckVersion++;
+  userMutatedState = true;
+  // Nouveau deck : le préchargement des autres directions s'arrête tout de suite (aucune requête orpheline)
+  bgStopRequested = true;
+  bgAbort?.abort();
+}
 function markUserMutated() { userMutatedState = true; }
 
 function ensureImageKindForSlide(slide) {
@@ -623,9 +629,15 @@ async function switchDirection(idx) {
   const dirs = Array.isArray(state.directions) ? state.directions : [];
   if (idx < 0 || idx >= dirs.length) return;
   // Bascule immédiate : la génération en cours s'arrête, les images déjà obtenues restent dans leur direction
-  if (state.generating) { state.stopRequested = true; genAbort?.abort(); }
+  if (state.generating) {
+    state.stopRequested = true;
+    genAbort?.abort();
+    // Génération interrompue par la bascule : elle reprendra au retour sur cette direction
+    autoGenDeck = '';
+  }
   await stopBackgroundImages();
-  for (let k = 0; k < 40 && state.generating; k++) await new Promise(r => setTimeout(r, 50));
+  // Attendre la fin réelle de la génération arrêtée (sinon la nouvelle direction ne lançait pas ses images)
+  if (fgRunning) { try { await fgRunning; } catch { /* arrêt */ } }
   if (state.directions[state.activeDirection]) {
     state.directions[state.activeDirection].slides = state.slides;
   }
@@ -749,10 +761,17 @@ function scheduleDirectionCardsRefresh() {
   dirCardsTimer = setTimeout(() => { if (state.step === 3) renderDirectionCards(); }, 500);
 }
 
-async function generateAllMissingImages() {
-  if (state.generating) return;
-  await stopBackgroundImages();
-  return runImageGeneration(state.activeDirection, { background: false });
+// Une seule génération au premier plan à la fois (le clic « Générer » et le lancement automatique
+// pouvaient tous deux passer le test pendant l'arrêt du préchargement et lancer deux boucles).
+let fgRunning = null;
+function generateAllMissingImages() {
+  if (state.generating || fgRunning) return fgRunning || Promise.resolve();
+  fgRunning = (async () => {
+    await stopBackgroundImages();
+    if (state.generating) return;
+    await runImageGeneration(state.activeDirection, { background: false });
+  })().finally(() => { fgRunning = null; });
+  return fgRunning;
 }
 
 function canPreloadDirections() {
@@ -841,6 +860,9 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
   let nGenerative = 0;
   let aborted = false;
   const usedUrls = collectUsedUrls(state.slides, state.directions);
+  // Image posée par l'utilisateur pendant la recherche (import, banque, IA) : jamais écrasée
+  const userTook = s => s.imageMeta?.chosenBy === 'user';
+  const skipUser = async (s, i) => { s.loading = false; done++; await refresh(s, i); };
   try {
     for (const { s, i } of targets) {
       if (stopped()) { aborted = true; break; }
@@ -871,8 +893,10 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
             if (!rejected || !check?.correctedPrompt) break;
             curPrompt = `${check.correctedPrompt} ${bible.styleLine}`;
           }
+          const compressed = await compressImageDataUrl(imgData);
           if (!stillOurs(s, i)) { aborted = true; break; }
-          s.image = await compressImageDataUrl(imgData);
+          if (userTook(s)) { await skipUser(s, i); continue; }
+          s.image = compressed;
           if (check?.focal) s.layout = { ...(s.layout || {}), focal: check.focal, chosenBy: 'auto' };
           s.imagePrompt = curPrompt;
           s.imageMeta = {
@@ -905,6 +929,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
             sel = { ok: false };
           }
           if (!stillOurs(s, i)) { aborted = true; break; }
+          if (userTook(s)) { await skipUser(s, i); continue; }
           if (!sel.ok) {
             // Aucune photo pertinente ou réseau indisponible. Avec une clé IA : image sur mesure.
             // Sans clé : visuel éditorial génératif dessiné (famille propre à la direction, liée au sens
@@ -915,8 +940,10 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
               try {
                 const fallbackProviders = planProviders({ hasGemini: !!getGeminiKey(), hasOpenAI: !!getOpenAIKey(), allowFree: false });
                 const out = await generateCustomImage({ prompt: buildSlideImagePrompt(s, activeConcept || {}, bible, { aspectRatio: ratioForSlide }), aspectRatio: ratioForSlide, signal: ctl.signal, providers: fallbackProviders, impl: imageProviderImpl(s, activeConcept, bible) });
+                const compressed = await compressImageDataUrl(out.dataUrl);
                 if (!stillOurs(s, i)) { aborted = true; break; }
-                s.image = await compressImageDataUrl(out.dataUrl);
+                if (userTook(s)) { await skipUser(s, i); continue; }
+                s.image = compressed;
                 s.imageMeta = { source: out.provider || 'gemini', styleBibleId: bible.id, textHash: hashSlideText(s), directionId: dirId, chosenBy: 'auto' };
                 generated = true;
                 nPhotos++;
@@ -936,7 +963,10 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
             saveLocal(true);
             continue;
           }
-          s.image = await compressImageDataUrl(sel.dataUrl);
+          const compressedSel = await compressImageDataUrl(sel.dataUrl);
+          if (!stillOurs(s, i)) { aborted = true; break; }
+          if (userTook(s)) { await skipUser(s, i); continue; }
+          s.image = compressedSel;
           s.imageMeta = { ...sel.imageMeta, textHash: hashSlideText(s), directionId: dirId };
           nPhotos++;
         }

@@ -760,6 +760,9 @@ div.brand small{font-family:var(--sans)}
 .fontpair-card{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius,0);color:var(--ink);cursor:pointer;transition:border-color .18s var(--ease),background .18s var(--ease)}
 .fontpair-card:hover{background:var(--card-hover);border-color:var(--faint)}
 .fontpair-card[aria-pressed="true"]{border-color:var(--sel);background:var(--sel-bg);box-shadow:inset 0 0 0 1px var(--sel)}
+/* Carte choisie : la note garde un contraste AA sur le fond teinté (thème sombre : 4,2:1 avec --muted) */
+.fontpair-card[aria-pressed="true"] .fontpair-note{color:var(--soft)}
+.fontpair-head .sec-sub{white-space:nowrap}
 .fontpair-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .fontpair-aa{grid-row:1 / span 2;font-size:28px;line-height:1;color:var(--ink);min-width:36px}
 .fontpair-name{font-size:16px;line-height:1.15;color:var(--ink);overflow-wrap:anywhere}
