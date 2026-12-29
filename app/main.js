@@ -19,6 +19,7 @@ import { planGenerativeVisuals, bankThreshold, fallbackStrategy } from './engine
 import { buildStyleBible, buildSlideImagePrompt, buildCompactPrompt, applyRefinement, planProviders, generateCustomImage, PROVIDER_LABELS } from './engine/imagegen.js';
 import { getOpenAIKey, setOpenAIKey, generateImageWithOpenAI } from './openai.js';
 import { buildLinkedInPost, validateGeminiPost } from './engine/post.js';
+import { slideDataIssues, exportIssuesMessage } from './engine/chartdata.js';
 import { parseEditCommand, sanitizeActions } from './engine/edit.js';
 import { normalizeHumorBeats } from './engine/animate.js';
 import { extractDominantColors, buildBrandPalette, brandToThemePalette } from './engine/brand.js';
@@ -242,13 +243,18 @@ function renderMissingBox(s) {
   if (!(s.caption || '').trim()) {
     missing.push({ act: 'add-caption', label: '+ Ajouter une conclusion' });
   }
-  if (!(s.leftCol || '').trim() && !(s.rightCol || '').trim() && !['closing', 'infographic', 'quote', 'pillars'].includes(s.kind)) {
+  if (!s.kpiPending && !(s.leftCol || '').trim() && !(s.rightCol || '').trim() && !['closing', 'infographic', 'quote', 'pillars'].includes(s.kind)) {
     missing.push({ act: 'add-kpis', label: '+ Ajouter 2 chiffres clés' });
+  }
+  // Fidélité des chiffres : données à compléter, exemple ou import partiel, signalés dans l'éditeur
+  for (const issue of slideDataIssues(s)) {
+    const act = issue.code === 'kpi-incomplete' ? 'fill-kpis' : (issue.code.startsWith('chart') ? 'fill-chart' : 'data-warning');
+    missing.unshift({ act, label: issue.message, issue: true });
   }
   if (missing.length) {
     box.classList.remove('complete');
     title.textContent = `${missing.length} élément${missing.length > 1 ? 's' : ''} à compléter`;
-    actions.innerHTML = missing.map(m => `<button type="button" class="shape-pill" data-missing="${m.act}">${escapeHtml(m.label)}</button>`).join('');
+    actions.innerHTML = missing.map(m => `<button type="button" class="shape-pill${m.issue ? ' data-issue' : ''}" data-missing="${m.act}">${escapeHtml(m.label)}</button>`).join('');
   } else {
     box.classList.add('complete');
     title.textContent = 'Slide complète · variantes possibles';
@@ -599,8 +605,9 @@ function syncSlideEditors(s) {
   const isQuote = QUOTE_KINDS.includes(kind);
   $('chart-data-wrap')?.classList.toggle('hidden', !isChart);
   if (isChart && $('edit-chart')) {
-    if (!s.chartData) s.chartData = getDefaultChartData(kind);
-    $('edit-chart').value = s.chartData;
+    // Aucune donnée d'exemple injectée : l'exemple reste une indication de saisie (placeholder)
+    $('edit-chart').placeholder = `Exemple de saisie :\n${getDefaultChartData(kind)}`;
+    $('edit-chart').value = s.chartData || '';
   }
   $('list-data-wrap')?.classList.toggle('hidden', !isList);
   if (isList && $('edit-list')) {
@@ -1622,6 +1629,7 @@ $('missing-actions')?.addEventListener('click', async e => {
   const s = state.slides[state.active];
   if (!b || !s) return;
   const act = b.dataset.missing;
+  if (act === 'data-warning') return;
   if (act === 'add-photo') {
     if (NON_IMAGE_KINDS.includes(s.kind)) {
       s.kind = 'photo-round';
@@ -1636,7 +1644,7 @@ $('missing-actions')?.addEventListener('click', async e => {
   }
   if (act === 'to-radar' || act === 'to-bar') {
     s.kind = act === 'to-radar' ? 'radar' : 'bar';
-    if (!s.chartData) s.chartData = getDefaultChartData(s.kind);
+    // Graphique vide « Données à compléter » : jamais de chiffres d'exemple dans le support
     updateKindBadge(s.kind);
     syncShapePills(s.kind);
     syncSlideEditors(s);
@@ -1644,16 +1652,19 @@ $('missing-actions')?.addEventListener('click', async e => {
     s.caption = 'Point clé à retenir pour passer à l’action dès aujourd’hui.';
     $('edit-caption').value = s.caption;
     $('edit-caption').focus();
-  } else if (act === 'add-kpis') {
-    s.leftCol = '45 min | Avant';
-    s.rightCol = '15 min | Après';
-    $('edit-left').value = s.leftCol;
-    $('edit-right').value = s.rightCol;
+  } else if (act === 'add-kpis' || act === 'fill-kpis') {
+    // Deux champs à renseigner : aucune valeur pré-remplie (audit 2, B16)
+    s.kpiPending = true;
+    $('edit-left').value = s.leftCol || '';
+    $('edit-right').value = s.rightCol || '';
     if (s.kind === 'photo') {
       s.kind = 'metrics';
       updateKindBadge('metrics');
       syncShapePills('metrics');
     }
+    $('edit-left').focus();
+  } else if (act === 'fill-chart') {
+    $('edit-chart')?.focus();
   }
   renderMissingBox(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
@@ -1875,8 +1886,19 @@ $('file-photo').addEventListener('change', async e => {
   r.readAsDataURL(f);
 });
 
+/** Fidélité des chiffres : avant tout export, les pages à données incomplètes, d'exemple ou partielles
+ * sont listées et l'export demande confirmation (annulé par défaut si la fenêtre est refusée). */
+function confirmExportData(slides = state.slides) {
+  const msg = exportIssuesMessage(slides);
+  if (!msg) return true;
+  const ok = typeof confirm === 'function' ? confirm(msg) : false;
+  if (!ok) setStatus('stage3-status', 'Export annulé : des données sont à compléter ou à vérifier (voir l’encadré de la slide).', 'err');
+  return ok;
+}
+
 $('btn-export-pdf').addEventListener('click', async () => {
   if (state.exporting) return;
+  if (!confirmExportData()) return;
   state.exporting = true; busyChanged();
   $('btn-export-pdf').disabled = true;
   $('btn-export-pptx').disabled = true;
@@ -1893,6 +1915,7 @@ $('btn-export-pdf').addEventListener('click', async () => {
 });
 $('btn-export-pptx').addEventListener('click', async () => {
   if (state.exporting) return;
+  if (!confirmExportData()) return;
   state.exporting = true; busyChanged();
   $('btn-export-pdf').disabled = true;
   $('btn-export-pptx').disabled = true;
@@ -1909,6 +1932,7 @@ $('btn-export-pptx').addEventListener('click', async () => {
 });
 $('btn-export-png').addEventListener('click', async () => {
   if (state.exporting) return;
+  if (!confirmExportData(state.slides.slice(state.active, state.active + 1))) return;
   state.exporting = true; busyChanged();
   $('btn-export-png').disabled = true;
   try {
@@ -2218,9 +2242,9 @@ $('btn-post-gemini')?.addEventListener('click', async () => {
     const ok = validateGeminiPost(raw, state.slides);
     if (ok) {
       $('post-text').value = ok.text;
-      $('post-status').textContent = 'Version Gemini prête (vérifiée : aucun chiffre ajouté).';
+      $('post-status').textContent = 'Version Gemini prête (vérifiée : chiffres, signes et unités présents dans le carrousel).';
     } else {
-      $('post-status').textContent = 'La proposition Gemini a été écartée (vide ou chiffre non présent dans le carrousel). Version locale conservée.';
+      $('post-status').textContent = 'La proposition Gemini a été écartée (vide, ou chiffre, signe ou unité absent du carrousel). Version locale conservée.';
     }
   } catch (e) {
     // Vrai motif : clé refusée, quota, requête refusée (code réel) ou réseau
@@ -2386,6 +2410,7 @@ function animStatus(msg) {
 
 async function runAnimationExport(kind) {
   if (animBusy) return;
+  if (animMode !== 'humor' && !confirmExportData(state.slides.slice(state.active, state.active + 1))) return;
   animBusy = true;
   try {
     await runAnimationExportInner(kind);
@@ -2450,6 +2475,7 @@ $('btn-anim-video')?.addEventListener('click', () => runAnimationExport('video')
 // ---- Plaquette A4 (F9)
 $('btn-brochure')?.addEventListener('click', async () => {
   if (!state.slides.length || state.exporting) return;
+  if (!confirmExportData()) return;
   state.exporting = true; busyChanged();
   $('btn-brochure').disabled = true;
   setStatus('stage3-status', 'Création de la plaquette A4 recto-verso…');

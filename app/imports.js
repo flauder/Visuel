@@ -341,6 +341,7 @@ async function importTable(file, kind) {
   const first = out[0].tables[0];
   const sel = defaultSelection(first);
   const nTables = out.reduce((a, s) => a + s.tables.length, 0);
+  const cut = out.some(s => s.tables.some(t => t.truncated));
   return {
     kind,
     table: {
@@ -348,7 +349,7 @@ async function importTable(file, kind) {
       selection: { sheet: 0, table: 0, labelCol: sel.labelCol, valueCols: sel.valueCol >= 0 ? [sel.valueCol] : [] },
       useInDeck: true
     },
-    summary: `${plural(out.length, 'feuille')} · ${plural(nTables, 'tableau', 'tableaux')} · ${plural(first.rows.length, 'ligne')}`
+    summary: `${plural(out.length, 'feuille')} · ${plural(nTables, 'tableau', 'tableaux')} · ${plural(first.rows.length, 'ligne')}${cut ? ' lues (fichier tronqué)' : ''}`
   };
 }
 

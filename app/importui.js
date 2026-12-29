@@ -98,7 +98,13 @@ function cardBody(rec) {
     const facts = analyses.flatMap(a => a.facts.slice(0, 2).map(f => `<span class="src-fig" title="${esc(f.label)}"><b>${esc(f.value)}</b><small>${esc(f.label)}</small></span>`)).slice(0, 4).join('');
     const charts = analyses.map(a => `${CHART_LABEL[a.chart]} · ${esc(a.column.name)}`).join(' · ');
     const nSlides = analyses.reduce((n, a) => n + a.slides.length, 0);
-    return `<p class="src-sum">${esc(rec.summary)}</p>
+    // Avertissements visibles avant toute exploitation : lecture tronquée, unités mêlées
+    const warns = [...new Set([
+      ...(t?.truncated ? [t.truncatedRows && t.maxRows ? `Fichier tronqué : seules les ${Number(t.maxRows).toLocaleString('fr-FR')} premières lignes ont été lues. Totaux et moyennes sont partiels.` : 'Fichier tronqué : colonnes au-delà de la limite non lues.'] : []),
+      ...analyses.flatMap(a => a.warnings || []).filter(w => !/^Fichier tronqué/.test(w))
+    ])];
+    const warnHtml = warns.map(w => `<p class="src-warn" role="alert">${esc(w)}</p>`).join('');
+    return `<p class="src-sum">${esc(rec.summary)}</p>${warnHtml}
       <div class="src-selects">
         ${tb.sheets.length > 1 || rec.type === 'xlsx' ? `<label class="src-sel"><span>Feuille</span><select class="txt select-compact" data-act="sheet" data-id="${esc(rec.id)}">${sheetOpts}</select></label>` : ''}
         ${tables.length > 1 ? `<label class="src-sel"><span>Tableau</span><select class="txt select-compact" data-act="table" data-id="${esc(rec.id)}">${tableOpts}</select></label>` : ''}

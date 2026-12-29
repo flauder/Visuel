@@ -150,6 +150,9 @@ export function normalizeSlide(raw) {
   if (typeof s.directionId === 'string' && s.directionId.trim()) out.directionId = s.directionId.trim();
   // Unité d'affichage des graphiques issus d'un fichier importé (k€, %, …)
   if (typeof s.chartUnit === 'string' && s.chartUnit.length <= 8) out.chartUnit = s.chartUnit;
+  // Fidélité des chiffres : avertissement d'import (fichier tronqué, unités mêlées) et chiffres clés à renseigner
+  if (typeof s.dataWarning === 'string' && s.dataWarning.trim()) out.dataWarning = s.dataWarning.trim().slice(0, 400);
+  if (s.kpiPending === true) out.kpiPending = true;
 
   return out;
 }
