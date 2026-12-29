@@ -387,6 +387,10 @@ test('Import — intégration : local uniquement, bibliothèques déclarées, se
   }
   const html = read('../index.html');
   assert.match(html, /id="dropzone"/);
-  assert.match(html, /Traitement local, aucun envoi/);
+  // Audit 2 (B15) : la mention distingue désormais l'extraction locale des fichiers et l'envoi du brief lors de
+  // l'analyse IA (ancienne mention « Traitement local, aucun envoi » jugée trompeuse), avec l'option d'analyse locale.
+  assert.match(html, /Extraction locale des fichiers, aucun envoi/);
+  assert.match(html, /le texte du brief \(résumés de fichiers compris\) est envoyé à Gemini/);
+  assert.match(html, /id="local-only-analysis"/);
   assert.ok(!/unsafe-(inline|eval)|wasm-unsafe-eval/.test(/Content-Security-Policy" content="([^"]+)"/.exec(html)[1]), 'CSP inchangée et stricte');
 });

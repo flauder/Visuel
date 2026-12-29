@@ -855,3 +855,5 @@ html[data-ui="dark"] .src-check input{accent-color:var(--accent)}
 /* Fidélité des chiffres : données à compléter, exemple ou import partiel (audit 2) */
 .missing-box .shape-pill.data-issue{height:auto;min-height:28px;padding:5px 10px;text-align:left;white-space:normal;line-height:1.35;border-color:#c98a3a;color:#f0c27b;background:rgba(201,138,58,.08)}
 .src-warn{display:block;color:var(--warn);font-size:11.5px;margin:4px 0 0;line-height:1.4}
+.sources-note.sources-ai{display:block;margin-top:4px}
+.src-check.local-only,.src-check.bg-ai{display:flex;align-items:flex-start;gap:6px;margin:6px 0 0;font-size:11.5px;color:var(--soft);line-height:1.4}

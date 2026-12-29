@@ -81,7 +81,11 @@ function cardBody(rec) {
     const p = rec.pdf;
     const figs = (p.figures || []).slice(0, 5).map(f => `<span class="src-fig" title="${esc(f.label)}"><b>${esc(f.value)}</b></span>`).join('');
     const imgs = (p.images || []).length ? ` · ${p.images.length} image${p.images.length > 1 ? 's' : ''} dans la galerie` : '';
-    return `<p class="src-sum">${esc(rec.summary)}</p>
+    // Lecture limitée aux premières pages : dit explicitement ce qui n'a pas été lu
+    const cut = p.readPages && p.pages > p.readPages
+      ? `<p class="src-warn" role="alert">${esc(`${p.readPages} pages analysées sur ${p.pages} : les pages ${p.readPages + 1} à ${p.pages} (dont une éventuelle conclusion) ne sont pas lues. Pour les analyser, enregistrez ces pages dans un PDF séparé et importez-le.`)}</p>` : '';
+    const skipped = p.skippedImages ? `<p class="src-warn">${esc(`${p.skippedImages} image${p.skippedImages > 1 ? 's' : ''} trop grande${p.skippedImages > 1 ? 's' : ''} ignorée${p.skippedImages > 1 ? 's' : ''} (mémoire du navigateur préservée).`)}</p>` : '';
+    return `<p class="src-sum">${esc(rec.summary)}</p>${cut}${skipped}
       ${p.title ? `<p class="src-title">« ${esc(p.title)} »</p>` : ''}
       ${figs ? `<div class="src-row src-figs">${figs}</div>` : ''}
       <div class="src-actions"><button type="button" class="src-link" data-act="pdf-brief" data-id="${esc(rec.id)}">Remettre le résumé dans le brief</button><span class="src-hint">${p.scanned ? 'Texte rare : PDF scanné, aucune lecture d’image (OCR) n’est faite.' : `Brief construit à partir du texte du PDF${imgs}.`}</span></div>`;

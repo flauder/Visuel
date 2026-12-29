@@ -10,7 +10,7 @@ import { pickIcons, drawIcon } from './engine/icons.js';
 import { planEntryFor } from './engine/genvisual.js';
 import { drawGenerativeVisual, accentOnDark } from './genart.js';
 import { findContentBox } from './engine/crop.js';
-import { ensureFontsLoaded, applyFontsToContext, resolveFonts } from './fonts.js';
+import { ensureFontsLoaded, applyFontsToContext, resolveFonts, failedFontFamilies } from './fonts.js';
 
 export const THEMES = {
   executif:  { label: 'Exécutif sobre',       bg: '#0b0b0a', surface: '#121210', soft: '#161614', ink: '#ece8e1', muted: '#b9b5ae', secondary: '#86827b', line: '#2b2a27', accent: '#b9a27a', accentAlt: '#a9b4c2', accentLight: '#b9a27a', darkBar: '#0b0b0a', darkText: '#ece8e1', pastels: ['#141412', '#141412', '#141412', '#141412'], pills: ['#1f1e1b', '#1f1e1b', '#1f1e1b', '#1f1e1b'], isExec: true },
@@ -2353,6 +2353,14 @@ function drawDiagramFrame(ctx, frame, T, fontCfg, W, M, index, total, titleAlign
   }
 }
 
+const fontFallbackListeners = new Set();
+/** Abonnement aux échecs de chargement de police pendant un rendu : fn(familles). Renvoie le désabonnement. */
+export function onFontFallback(fn) { fontFallbackListeners.add(fn); return () => fontFallbackListeners.delete(fn); }
+function notifyFontFallback(settings) {
+  const names = typeof failedFontFamilies === 'function' ? failedFontFamilies(settings) : [];
+  fontFallbackListeners.forEach(fn => { try { fn(names); } catch { /* ignoré */ } });
+}
+
 export async function renderSlideToCanvas(canvas, slideIn, index, total, meta = {}) {
   // Chiffres clés demandés mais pas encore renseignés : un tiret et « à renseigner », jamais une valeur inventée
   const slide = slideIn?.kpiPending && (kpiFieldPending(slideIn.leftCol) || kpiFieldPending(slideIn.rightCol))
@@ -2372,8 +2380,11 @@ export async function renderSlideToCanvas(canvas, slideIn, index, total, meta = 
   // Paire de polices choisie : fichiers chargés avant le dessin (sinon la mesure du texte serait fausse)
   const fontSettings = meta.fontPair || null;
   const fontsR = resolveFonts(fontSettings);
-  try { await ensureFontsLoaded(fontSettings); } catch { /* polices de repli */ }
+  let fontsOk = true;
+  try { fontsOk = (await ensureFontsLoaded(fontSettings)) !== false; } catch { fontsOk = false; }
   if (canvasRenderTokens.get(canvas) !== myToken) return false;
+  // Police indisponible : le rendu continue avec la police de repli, mais l'échec est signalé (nom de la police)
+  if (!fontsOk) notifyFontFallback(fontSettings);
 
   const isWide = meta.format === '16:9';
   const needsImg = !NON_IMAGE_RENDER_KINDS.has(slide.kind) && !(isWide && slide.kind === 'closing') && !!slide.image;

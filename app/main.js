@@ -2,7 +2,7 @@
 
 import { isVoiceSupported, createDictation, speak, stopSpeaking, detectVoiceCommand } from './voice.js';
 import { generatePostWithGemini, interpretEditWithGemini, getGeminiKey, setGeminiKey, getPexelsKey, setPexelsKey, setPexelsOrientation, analyzeWithDA, generateLocalStoryboard, generateImageWithGemini, verifyImageWithGemini, generateFreeImagePollinations, searchFreePhotosMulti, urlToSafeDataUrl, STYLE_PROMPTS } from './gemini.js';
-import { renderSlideToCanvas, clearImgCache, THEMES, VISUAL_STYLES, FONT_STYLES, BG_TEXTURES, CORNER_STYLES, SLIDE_KINDS, getDefaultChartData } from './renderer.js';
+import { renderSlideToCanvas, clearImgCache, THEMES, VISUAL_STYLES, FONT_STYLES, BG_TEXTURES, CORNER_STYLES, SLIDE_KINDS, getDefaultChartData, onFontFallback } from './renderer.js';
 import { analyzePitch } from './coach.js';
 import { exportPdf, exportPptx, exportPng, exportJson } from './exports.js';
 import { fitProjectFile, checkProjectFileSize, PROJECT_FORMAT } from './engine/projectfile.js';
@@ -17,7 +17,7 @@ import { preloadMetaphors, generateConceptsForDeck, buildThreeDirections } from 
 import { getUniverse, familyToKind, computeSlideLayout, resolvePalette } from './engine/layout.js';
 import { selectBestImage, isImageStale, computeAspectRatioForBox } from './engine/visual.js';
 import { planGenerativeVisuals, bankThreshold, fallbackStrategy } from './engine/genvisual.js';
-import { buildStyleBible, buildSlideImagePrompt, buildCompactPrompt, applyRefinement, planProviders, generateCustomImage, PROVIDER_LABELS } from './engine/imagegen.js';
+import { imageVerdict, buildStyleBible, buildSlideImagePrompt, buildCompactPrompt, applyRefinement, planProviders, generateCustomImage, PROVIDER_LABELS } from './engine/imagegen.js';
 import { getOpenAIKey, setOpenAIKey, generateImageWithOpenAI } from './openai.js';
 import { buildLinkedInPost, validateGeminiPost } from './engine/post.js';
 import { slideDataIssues, exportIssuesMessage } from './engine/chartdata.js';
@@ -26,7 +26,7 @@ import { normalizeHumorBeats } from './engine/animate.js';
 import { extractDominantColors, buildBrandPalette, brandToThemePalette } from './engine/brand.js';
 import { imageConceptsForDirection, collectUsedUrls, missingImageIndices, packDirections, migrateProject } from './engine/dirimages.js';
 import { FONT_PAIRS, getFontPair, normalizeFontSettings, availableWeightLevels } from './engine/fontpairs.js';
-import { ensureFontsLoaded, loadPreviewFonts } from './fonts.js';
+import { ensureFontsLoaded, loadPreviewFonts, failedFontFamilies } from './fonts.js';
 
 preloadLexicon().catch(() => {});
 preloadMetaphors().catch(() => {});
@@ -571,6 +571,15 @@ function renderStoryboard() {
   `).join('');
 }
 
+/* Police indisponible pendant un rendu : signalée une fois par police (nom affiché), la police de repli est utilisée */
+const fontFallbackShown = new Set();
+onFontFallback(names => {
+  const key = names.join('|') || '?';
+  if (fontFallbackShown.has(key) || typeof document === 'undefined') return;
+  fontFallbackShown.add(key);
+  setStatus(state.step === 3 ? 'stage3-status' : 'stage1-status', `Police indisponible : ${names.join(', ') || 'police du thème'}. Une police de remplacement est utilisée ; l’export vous proposera de réessayer.`, 'err');
+});
+
 /* ---------- Studio View (fast single-thumb updates + race-safe rebuild) ---------- */
 let thumbsToken = 0;
 let studioRenderToken = 0;
@@ -580,12 +589,15 @@ function syncThumbSelection() {
   $('thumbs').querySelectorAll('.thumb').forEach((b, i) => b.classList.toggle('active', i === state.active));
 }
 
+/** Miniatures du rail : rendues à échelle réduite (assez pour un écran haute densité, 9 à 11 fois moins de pixels). */
+const THUMB_SCALE = 0.3;
+
 async function updateSingleThumb(idx) {
   const btn = $('thumbs').children[idx];
   if (!btn || !state.slides[idx]) return;
   const tmp = document.createElement('canvas');
   try {
-    await renderSlideToCanvas(tmp, state.slides[idx], idx, state.slides.length, meta());
+    await renderSlideToCanvas(tmp, state.slides[idx], idx, state.slides.length, { ...meta(), scale: THUMB_SCALE });
     const img = btn.querySelector('img');
     if (img) img.src = tmp.toDataURL('image/jpeg', 0.42);
   } finally {
@@ -602,7 +614,7 @@ async function renderThumbs() {
   try {
     for (let i = 0; i < state.slides.length; i++) {
       if (token !== thumbsToken) return;
-      await renderSlideToCanvas(tmp, state.slides[i], i, state.slides.length, meta());
+      await renderSlideToCanvas(tmp, state.slides[i], i, state.slides.length, { ...meta(), scale: THUMB_SCALE });
       if (token !== thumbsToken) return;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -827,6 +839,14 @@ function hasAnyAiKey() {
 
 /* Source d'images : la banque d'abord ; l'utilisateur passe en images Gemini s'il n'est pas satisfait */
 const SOURCE_KEY = 'studio.imageSource';
+/** Générations IA (payantes) des directions non affichées : désactivées par défaut (réglage « Clés IA »). */
+const BG_AI_KEY = 'studio.bgAiAllowed';
+function bgAiAllowed() { try { return localStorage.getItem(BG_AI_KEY) === '1'; } catch { return false; } }
+function setBgAiAllowed(v) { try { if (v) localStorage.setItem(BG_AI_KEY, '1'); else localStorage.removeItem(BG_AI_KEY); } catch { /* ignoré */ } }
+/** Analyse du brief exclusivement locale (aucun envoi à une IA, même avec une clé). */
+const LOCAL_ONLY_KEY = 'studio.localAnalysisOnly';
+function localAnalysisOnly() { try { return localStorage.getItem(LOCAL_ONLY_KEY) === '1'; } catch { return false; } }
+function setLocalAnalysisOnly(v) { try { if (v) localStorage.setItem(LOCAL_ONLY_KEY, '1'); else localStorage.removeItem(LOCAL_ONLY_KEY); } catch { /* ignoré */ } }
 function getImageSource() { try { return localStorage.getItem(SOURCE_KEY) === 'ia' ? 'ia' : 'banque'; } catch { return 'banque'; } }
 function setImageSource(v) { try { localStorage.setItem(SOURCE_KEY, v === 'ia' ? 'ia' : 'banque'); } catch { /* ignoré */ } updateSourceToggle(); }
 /** Fournisseur d'images IA réellement utilisé (même ordre que planProviders : Gemini puis OpenAI). */
@@ -924,7 +944,10 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
     preloadOtherDirections();
     return;
   }
-  const useAI = hasAnyAiKey() && getImageSource() === 'ia';
+  // Arrière-plan (directions non affichées) : aucune génération IA payante sans réglage explicite ;
+  // la banque d'images et les visuels génératifs restent autorisés
+  const aiAllowedHere = !background || bgAiAllowed();
+  const useAI = hasAnyAiKey() && getImageSource() === 'ia' && aiAllowedHere;
   const providerLabel = useAI ? 'Images IA sur mesure' : (getPexelsKey() ? 'Banque d’images Pexels' : 'Banque d’images libres');
   setPexelsOrientation(state.format);
   // Style et requêtes propres à la direction (Métaphore : symbole ; Réel : scène concrète)
@@ -959,6 +982,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
   let done = 0;
   let nPhotos = 0;
   let nGenerative = 0;
+  let nRejected = 0;
   let aborted = false;
   const usedUrls = collectUsedUrls(state.slides, state.directions);
   // Image posée par l'utilisateur pendant la recherche (import, banque, IA) : jamais écrasée
@@ -985,14 +1009,31 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
           let imgData = null;
           let usedProvider = '';
           let check = null;
+          let verdict = imageVerdict(null);
           for (let attempt = 0; attempt < 3; attempt++) {
             const out = await generateCustomImage({ prompt: curPrompt, aspectRatio: ratio, signal: ctl.signal, providers, impl: imageProviderImpl(s, activeConcept, bible) });
             imgData = out.dataUrl;
             usedProvider = out.provider;
             check = getGeminiKey() ? await verifyImageWithGemini(imgData, s.analysis?.keyMessage || s.title, ctl.signal).catch(() => null) : null;
-            const rejected = check && (check.hasBrand || check.hasChild || check.contradictsText || check.score < 7);
-            if (!rejected || !check?.correctedPrompt) break;
+            verdict = imageVerdict(check);
+            if (verdict.accepted || !check?.correctedPrompt) break;
             curPrompt = `${check.correctedPrompt} ${bible.styleLine}`;
+          }
+          if (!stillOurs(s, i)) { aborted = true; break; }
+          if (userTook(s)) { await skipUser(s, i); continue; }
+          if (!verdict.accepted) {
+            // Image rejetée par le vérificateur (tous les essais) : jamais enregistrée, visuel génératif et rejet signalé
+            s.image = '';
+            s.imagePrompt = curPrompt;
+            s.imageMeta = { source: 'generative', creator: 'Studio', license: 'Personnel', sourceUrl: '', score: 1, verified: false, rejectedAi: verdict.reasons.join(', '), textHash: hashSlideText(s), directionId: dirId, chosenBy: 'auto' };
+            nGenerative++;
+            nRejected++;
+            if (!background) setStatus('stage3-status', `Page ${i + 1} : image IA rejetée par le vérificateur (${verdict.reasons.join(', ')}). Visuel génératif utilisé.`, 'err');
+            s.loading = false; busyChanged();
+            done++;
+            await refresh(s, i);
+            saveLocal(true);
+            continue;
           }
           const compressed = await compressImageDataUrl(imgData);
           if (!stillOurs(s, i)) { aborted = true; break; }
@@ -1007,7 +1048,8 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
             styleBibleId: bible.id,
             sourceUrl: '',
             score: check ? Number((check.score / 10).toFixed(2)) : 0.8,
-            verified: !!check,
+            // Vérifiée = contrôle présent ET image acceptée (sans contrôle : non vérifiée)
+            verified: verdict.verified,
             textHash: hashSlideText(s),
             directionId: dirId,
             chosenBy: 'auto'
@@ -1036,7 +1078,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
             // Sans clé : visuel éditorial génératif dessiné (famille propre à la direction, liée au sens
             // de la slide), jamais d'appel automatique à l'IA gratuite, dont la qualité est trop aléatoire.
             let generated = false;
-            if (fallbackStrategy({ hasAiKey: hasAnyAiKey() }) === 'ai') {
+            if (fallbackStrategy({ hasAiKey: hasAnyAiKey() && aiAllowedHere }) === 'ai') {
               progress(`Aucune photo pertinente dans la banque (Page ${i + 1}) : création de l’image sur mesure…`);
               try {
                 const fallbackProviders = planProviders({ hasGemini: !!getGeminiKey(), hasOpenAI: !!getOpenAIKey(), allowFree: false });
@@ -1109,7 +1151,8 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
     const detail = nGenerative
       ? (nPhotos ? `${nPhotos} photo${nPhotos > 1 ? 's' : ''}, ${nGenerative} visuel${nGenerative > 1 ? 's' : ''} génératif${nGenerative > 1 ? 's' : ''}` : 'visuels éditoriaux génératifs')
       : providerLabel;
-    setStatus('stage3-status', `${done} slides traitées (${detail}) ! Votre support est prêt à exporter.`, 'ok');
+    if (nRejected) setStatus('stage3-status', `${done} slides traitées (${detail}). ${nRejected} image${nRejected > 1 ? 's' : ''} IA rejetée${nRejected > 1 ? 's' : ''} par le vérificateur : visuel génératif à la place.`, 'err');
+    else setStatus('stage3-status', `${done} slides traitées (${detail}) ! Votre support est prêt à exporter.`, 'ok');
     updateNoKeyBanner();
     renderDirectionCards();
     speak('Vos visuels sont prêts. Vous pouvez exporter en PDF ou répéter avec le Coach vocal.', state.voiceReadout);
@@ -1256,6 +1299,7 @@ $('btn-key').addEventListener('click', () => {
   $('gemini-key-input').value = getGeminiKey();
   if ($('openai-key-input')) $('openai-key-input').value = getOpenAIKey();
   if ($('pexels-key-input')) $('pexels-key-input').value = getPexelsKey();
+  if ($('bg-ai-allowed')) $('bg-ai-allowed').checked = bgAiAllowed();
   $('key-dialog').returnValue = '';
   $('key-dialog').showModal();
 });
@@ -1273,6 +1317,16 @@ $('btn-clear-key').addEventListener('click', () => {
   updateKeyBadge();
   $('key-dialog').close('clear');
 });
+// Réglage explicite, désactivé par défaut : enregistré dès qu'il change
+$('bg-ai-allowed')?.addEventListener('change', e => setBgAiAllowed(e.target.checked));
+// Analyse locale uniquement (zone d'import) : préférence de ce navigateur
+if ($('local-only-analysis')) {
+  $('local-only-analysis').checked = localAnalysisOnly();
+  $('local-only-analysis').addEventListener('change', e => {
+    setLocalAnalysisOnly(e.target.checked);
+    setStatus('stage1-status', e.target.checked ? 'Analyse locale uniquement : le brief reste sur cet ordinateur (moteur local, sans Gemini).' : 'Analyse avec Gemini si une clé est enregistrée : le texte du brief lui sera envoyé.', 'ok');
+  });
+}
 $('key-dialog').addEventListener('close', () => {
   if ($('key-dialog').returnValue === 'save') {
     setGeminiKey($('gemini-key-input').value);
@@ -1311,6 +1365,19 @@ function placeImportedPhotos() {
 $('btn-analyze').addEventListener('click', () => { runAnalyze(); });
 
 /** Analyse du brief. Renvoie 'cancelled' si l'utilisateur refuse d'écraser ses images. */
+/* Analyses du brief : seule la DERNIÈRE lancée est appliquée ; la précédente est annulée (requête réseau
+ * interrompue) et son résultat tardif ignoré. Une ouverture de projet entre-temps l'invalide aussi. */
+let analysisSeq = 0;
+let analysisAbort = null;
+function beginAnalysis() {
+  analysisAbort?.abort();
+  const ctl = new AbortController();
+  analysisAbort = ctl;
+  const id = ++analysisSeq;
+  const deck = deckVersion;
+  return { id, signal: ctl.signal, current: () => id === analysisSeq && deckVersion === deck, done: () => { if (analysisAbort === ctl) analysisAbort = null; } };
+}
+
 async function runAnalyze() {
   if (state.generating) return 'busy';
   stopAllVoice();
@@ -1335,13 +1402,19 @@ async function runAnalyze() {
     };
     let res;
     let fallbackNote = '';
+    const run = beginAnalysis();
     try {
-      res = await analyzeWithDA(daArgs);
+      // « Analyse locale uniquement » : aucun envoi du brief à une IA, même avec une clé enregistrée
+      res = localAnalysisOnly() ? await generateLocalStoryboard(daArgs) : await analyzeWithDA({ ...daArgs, signal: run.signal });
     } catch (err) {
+      if (!run.current()) { run.done(); return 'superseded'; }
       // Gemini indisponible (quota, réseau, erreur serveur) : le moteur local prend le relais au lieu de bloquer
       res = await generateLocalStoryboard(daArgs);
       fallbackNote = `Gemini n’a pas répondu (${err.message}) : plan créé par le moteur local.`;
     }
+    run.done();
+    // Une analyse plus récente a été lancée (ou un projet ouvert) : ce résultat tardif est ignoré
+    if (!run.current()) return 'superseded';
     bumpDeckVersion();
     clearImgCache();
     // Appliquer les consignes détectées dans le brief (Public, Direction artistique, Format, Ton, Objectif, Pages, Auteur)
@@ -1423,12 +1496,18 @@ $('btn-refine').addEventListener('click', async () => {
     setStatus('stage1-status', 'Ajoutez votre clé gratuite Gemini (en haut à droite) pour affiner le plan en conversation avec le DA.', 'err');
     return;
   }
+  if (localAnalysisOnly()) {
+    setStatus('stage1-status', 'Analyse locale uniquement : l’affinage avec Gemini enverrait le brief. Décochez l’option sous la zone d’import pour l’utiliser.', 'err');
+    return;
+  }
   if (!confirmOverwriteIfImages('affiner et régénérer le plan')) return;
   $('btn-refine').disabled = true;
   setStatus('stage1-status', 'Votre DA ajuste le plan…');
+  const run = beginAnalysis();
   try {
     const prep = prepareAnalysis(state.idea);
-    const res = await analyzeWithDA({ idea: prep.text, audience: state.audience, format: state.format, pageCount: state.pageCount, imageStyle: state.imageStyle, refineNote: note, currentSlides: state.slides });
+    const res = await analyzeWithDA({ idea: prep.text, audience: state.audience, format: state.format, pageCount: state.pageCount, imageStyle: state.imageStyle, refineNote: note, currentSlides: state.slides, signal: run.signal });
+    if (!run.current()) return;
     bumpDeckVersion();
     clearImgCache();
     state.theme = res.theme || state.theme;
@@ -1748,11 +1827,37 @@ let editRaf = 0;
   });
 });
 
+/* Opérations individuelles sur une slide (image gratuite, sur mesure, banque, import) :
+ * identifiant de requête par slide + version du projet + identité de la slide, vérifiés après CHAQUE attente.
+ * Le chargement est toujours remis à zéro (finally), même si le résultat est abandonné. */
+const slideOps = new WeakMap();
+function beginSlideOp(targetSlide, targetIdx) {
+  const id = (slideOps.get(targetSlide) || 0) + 1;
+  slideOps.set(targetSlide, id);
+  const deck = deckVersion;
+  const slides = state.slides;
+  return {
+    /** Résultat encore applicable : même projet, même direction, même slide, requête la plus récente. */
+    current: () => deckVersion === deck && state.slides === slides && slides[targetIdx] === targetSlide && slideOps.get(targetSlide) === id,
+    /** Dernière requête lancée sur cette slide (sert à remettre le chargement à zéro). */
+    latest: () => slideOps.get(targetSlide) === id,
+    async finish() {
+      if (slideOps.get(targetSlide) !== id) return;
+      targetSlide.loading = false; busyChanged();
+      if (state.slides[targetIdx] === targetSlide && state.active === targetIdx && deckVersion === deck) {
+        await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
+      }
+    },
+    stale() { setStatus('stage3-status', 'Image abandonnée : le projet, la direction ou la slide a changé pendant la création.', ''); }
+  };
+}
+
 async function runFreeAiImage() {
   const targetIdx = state.active;
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return;
   if (!ensureImageKindForSlide(targetSlide)) return;
+  const op = beginSlideOp(targetSlide, targetIdx);
   const typed = $('ov-query').value.trim();
   const prompt = typed || $('edit-prompt').value.trim() || targetSlide.title || state.theme || 'modern office workspace';
   targetSlide.imagePrompt = prompt;
@@ -1765,18 +1870,21 @@ async function runFreeAiImage() {
   try {
     const seed = Math.floor(Math.random() * 999999);
     const imgData = await generateFreeImagePollinations(prompt, seed, state.imagePreset, 0);
-    targetSlide.image = await compressImageDataUrl(imgData);
+    if (!op.current()) { if (op.latest()) op.stale(); return; }
+    const compressed = await compressImageDataUrl(imgData);
+    if (!op.current()) { if (op.latest()) op.stale(); return; }
+    targetSlide.image = compressed;
     targetSlide.imageMeta = { source: 'pollinations', creator: 'Pollinations Flux', license: 'IA', sourceUrl: '', score: 0.7, verified: false, chosenBy: 'user' };
     targetSlide.loading = false; busyChanged();
     if (state.active === targetIdx) await renderStudio(false);
+    if (!op.current()) return;
     await updateSingleThumb(targetIdx);
     saveLocal(true);
     setStatus('stage3-status', 'Image IA gratuite générée. Qualité limitée : pour des images nettes et fidèles, ajoutez une clé Gemini (« Clés IA »).', 'ok');
   } catch (e) {
-    targetSlide.loading = false; busyChanged();
-    if (state.active === targetIdx) await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
-    setStatus('stage3-status', e.message, 'err');
+    if (op.current()) setStatus('stage3-status', e.message, 'err');
   } finally {
+    await op.finish();
     $('btn-free-ai').disabled = false;
     $('btn-free-4').disabled = false;
   }
@@ -1790,7 +1898,7 @@ async function regenerateSlideImage(instruction = '') {
   const targetSlide = state.slides[targetIdx];
   if (!targetSlide) return false;
   if (!ensureImageKindForSlide(targetSlide)) return false;
-  const myDeck = deckVersion;
+  const op = beginSlideOp(targetSlide, targetIdx);
   const bible = currentStyleBible();
   const concept = activeConceptOf(targetSlide) || {};
   const layout = computeSlideLayout(targetSlide, state.format, state.universeId);
@@ -1812,11 +1920,14 @@ async function regenerateSlideImage(instruction = '') {
   setStatus('stage3-status', instruction ? `Nouvelle image : ${applied.join(', ')}…` : 'Création de l’image sur mesure…');
   try {
     const out = await generateCustomImage({ prompt, aspectRatio: ratio, providers, impl: imageProviderImpl(targetSlide, concept, bible) });
-    if (deckVersion !== myDeck || state.slides[targetIdx] !== targetSlide) return false;
-    targetSlide.image = await compressImageDataUrl(out.dataUrl);
+    if (!op.current()) { if (op.latest()) op.stale(); return false; }
+    const compressed = await compressImageDataUrl(out.dataUrl);
+    if (!op.current()) { if (op.latest()) op.stale(); return false; }
+    targetSlide.image = compressed;
     targetSlide.imageMeta = { source: out.provider, creator: PROVIDER_LABELS[out.provider] || 'IA', license: 'IA', sourceUrl: '', score: 0.8, verified: false, styleBibleId: bible.id, textHash: hashSlideText(targetSlide), chosenBy: 'user' };
     targetSlide.loading = false; busyChanged();
     if (state.active === targetIdx) await renderStudio(false);
+    if (!op.current()) return false;
     await updateSingleThumb(targetIdx);
     saveLocal(true);
     const fallbackNote = out.errors.length ? ` (repli après : ${out.errors.join(' ; ')})` : '';
@@ -1824,11 +1935,11 @@ async function regenerateSlideImage(instruction = '') {
     setStatus('stage3-status', `Image créée avec ${PROVIDER_LABELS[out.provider] || out.provider}${fallbackNote}.${freeNote}`, 'ok');
     return true;
   } catch (e) {
-    targetSlide.loading = false; busyChanged();
-    if (state.active === targetIdx) await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
-    setStatus('stage3-status', e.message, 'err');
+    if (op.current()) setStatus('stage3-status', e.message, 'err');
     return false;
   } finally {
+    // Chargement toujours remis à zéro, y compris quand le résultat est abandonné (changement de direction)
+    await op.finish();
     ['btn-regen-one', 'btn-img-refine'].forEach(id => { if ($(id)) $(id).disabled = false; });
   }
 }
@@ -1883,13 +1994,17 @@ $('ov-grid').addEventListener('click', async e => {
   const targetSlide = state.slides[targetIdx];
   if (!btn || !targetSlide) return;
   if (!ensureImageKindForSlide(targetSlide)) return;
+  const op = beginSlideOp(targetSlide, targetIdx);
   setStatus('stage3-status', 'Téléchargement sécurisé de la photo libre…');
   const safeImg = await urlToSafeDataUrl(btn.dataset.url, btn.dataset.thumb || '');
+  if (!op.current()) { if (op.latest()) op.stale(); return; }
   if (!safeImg) {
     setStatus('stage3-status', 'Cette photo bloque le téléchargement sécurisé (CORS). Choisissez une autre miniature ou importez votre image.', 'err');
     return;
   }
-  targetSlide.image = await compressImageDataUrl(safeImg);
+  const compressedStock = await compressImageDataUrl(safeImg);
+  if (!op.current()) { if (op.latest()) op.stale(); return; }
+  targetSlide.image = compressedStock;
   targetSlide.imageMeta = {
     source: 'stock',
     creator: btn.dataset.creator || '',
@@ -1917,9 +2032,13 @@ $('file-photo').addEventListener('change', async e => {
   try { tooBig = checkImageLimits(await f.slice(0, 256 * 1024).arrayBuffer(), f.size); } catch { /* lecture impossible : le décodeur tranchera */ }
   if (tooBig) { setStatus('stage3-status', tooBig, 'err'); return; }
   if (!ensureImageKindForSlide(targetSlide)) return;
+  const op = beginSlideOp(targetSlide, targetIdx);
   const r = new FileReader();
   r.onload = async () => {
-    targetSlide.image = await compressImageDataUrl(r.result);
+    if (!op.current()) { if (op.latest()) op.stale(); return; }
+    const compressedUpload = await compressImageDataUrl(r.result);
+    if (!op.current()) { if (op.latest()) op.stale(); return; }
+    targetSlide.image = compressedUpload;
     targetSlide.imageMeta = { source: 'upload', creator: '', license: 'Personnel', sourceUrl: '', score: 1, verified: true, chosenBy: 'user' };
     if (state.active === targetIdx) await renderStudio(false);
     await updateSingleThumb(targetIdx);
@@ -1939,15 +2058,51 @@ function confirmExportData(slides = state.slides) {
   return ok;
 }
 
+/** Copie stable du deck et des réglages, prise au démarrage d'un export : les modifications faites
+ * pendant l'export (génération d'images, retouches) n'entrent pas dans le fichier en cours. */
+function exportSnapshot(slides = state.slides) {
+  const deck = slides.map(s => {
+    const c = { ...s, loading: false };
+    for (const k of ['pillars', 'columns', 'cycleSteps', 'imageMeta', 'layout', 'analysis', 'concepts', 'conceptChosen']) {
+      if (c[k] && typeof c[k] === 'object') c[k] = JSON.parse(JSON.stringify(c[k]));
+    }
+    return c;
+  });
+  const m = meta(slides);
+  const settings = JSON.parse(JSON.stringify({ ...m, brandLogo: '' }));
+  settings.brandLogo = m.brandLogo;
+  return { deck, meta: settings };
+}
+
+/** Polices : un échec de chargement est signalé avec le nom de la police ; l'utilisateur choisit de
+ * poursuivre avec la police de remplacement ou de réessayer le chargement. */
+async function confirmExportFonts(fontPair = state.fontPair) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let ok = false;
+    try { ok = await ensureFontsLoaded(fontPair); } catch { ok = false; }
+    if (ok) return true;
+    const names = failedFontFamilies(fontPair).join(', ') || 'police du thème';
+    const goOn = typeof confirm === 'function'
+      ? confirm(`Police indisponible : ${names}.\n\nOK : poursuivre l’export avec une police de remplacement.\nAnnuler : réessayer le chargement de la police.`)
+      : false;
+    if (goOn) return true;
+  }
+  setStatus('stage3-status', `Export annulé : police indisponible (${failedFontFamilies(fontPair).join(', ') || 'police du thème'}). Vérifiez la connexion puis réessayez.`, 'err');
+  return false;
+}
+
 $('btn-export-pdf').addEventListener('click', async () => {
   if (state.exporting) return;
   if (!confirmExportData()) return;
+  const snap = exportSnapshot();
+  if (!(await confirmExportFonts(snap.meta.fontPair))) return;
+  if (state.exporting) return;
   state.exporting = true; busyChanged();
   $('btn-export-pdf').disabled = true;
   $('btn-export-pptx').disabled = true;
   $('btn-export-png').disabled = true;
   setStatus('stage3-status', 'Export PDF en cours…');
-  try { await exportPdf(state.slides, meta()); setStatus('stage3-status', `PDF téléchargé (${state.slides.length} pages).`, 'ok'); }
+  try { await exportPdf(snap.deck, snap.meta); setStatus('stage3-status', `PDF téléchargé (${snap.deck.length} pages).`, 'ok'); }
   catch (e) { setStatus('stage3-status', 'Erreur PDF : ' + e.message, 'err'); }
   finally {
     state.exporting = false; busyChanged();
@@ -1959,12 +2114,15 @@ $('btn-export-pdf').addEventListener('click', async () => {
 $('btn-export-pptx').addEventListener('click', async () => {
   if (state.exporting) return;
   if (!confirmExportData()) return;
+  const snap = exportSnapshot();
+  if (!(await confirmExportFonts(snap.meta.fontPair))) return;
+  if (state.exporting) return;
   state.exporting = true; busyChanged();
   $('btn-export-pdf').disabled = true;
   $('btn-export-pptx').disabled = true;
   $('btn-export-png').disabled = true;
   setStatus('stage3-status', 'Export PowerPoint en cours…');
-  try { await exportPptx(state.slides, meta()); setStatus('stage3-status', 'Fichier PowerPoint (.pptx) téléchargé.', 'ok'); }
+  try { await exportPptx(snap.deck, snap.meta); setStatus('stage3-status', 'Fichier PowerPoint (.pptx) téléchargé.', 'ok'); }
   catch (e) { setStatus('stage3-status', 'Erreur PPTX : ' + e.message, 'err'); }
   finally {
     state.exporting = false; busyChanged();
@@ -1976,14 +2134,28 @@ $('btn-export-pptx').addEventListener('click', async () => {
 $('btn-export-png').addEventListener('click', async () => {
   if (state.exporting) return;
   if (!confirmExportData(state.slides.slice(state.active, state.active + 1))) return;
+  // Slide capturée au clic, rendue dans un canvas temporaire : jamais le canvas affiché, dont le rendu
+  // de la nouvelle slide peut encore attendre une police, une image ou un schéma
+  const idx = state.active;
+  const total = state.slides.length;
+  const snap = exportSnapshot(state.slides);
+  const slide = snap.deck[idx];
+  const name = state.theme || state.slides[0]?.title || '';
+  if (!slide) return;
+  if (!(await confirmExportFonts(snap.meta.fontPair))) return;
+  if (state.exporting) return;
   state.exporting = true; busyChanged();
   $('btn-export-png').disabled = true;
+  const cv = document.createElement('canvas');
   try {
-    await exportPng($('slide-canvas'), state.active, state.theme || state.slides[0]?.title || '');
-    setStatus('stage3-status', `Slide ${state.active + 1} exportée en PNG.`, 'ok');
+    const rendered = await renderSlideToCanvas(cv, slide, idx, total, snap.meta);
+    if (!rendered) throw new Error('rendu de la slide interrompu, réessayez.');
+    await exportPng(cv, idx, name);
+    setStatus('stage3-status', `Slide ${idx + 1} exportée en PNG.`, 'ok');
   } catch (e) {
     setStatus('stage3-status', 'Erreur PNG : ' + e.message, 'err');
   } finally {
+    cv.width = 0; cv.height = 0;
     state.exporting = false; busyChanged();
     $('btn-export-png').disabled = false;
   }
@@ -2563,12 +2735,15 @@ $('btn-anim-video')?.addEventListener('click', () => runAnimationExport('video')
 $('btn-brochure')?.addEventListener('click', async () => {
   if (!state.slides.length || state.exporting) return;
   if (!confirmExportData()) return;
+  const snap = exportSnapshot();
+  if (!(await confirmExportFonts(snap.meta.fontPair))) return;
+  if (state.exporting) return;
   state.exporting = true; busyChanged();
   $('btn-brochure').disabled = true;
   setStatus('stage3-status', 'Création de la plaquette A4 recto-verso…');
   try {
     const { exportBrochurePdf } = await import('./brochure.js');
-    await exportBrochurePdf(state.slides, meta());
+    await exportBrochurePdf(snap.deck, snap.meta);
     setStatus('stage3-status', 'Plaquette A4 recto-verso téléchargée (PDF).', 'ok');
   } catch (e) {
     setStatus('stage3-status', 'Erreur plaquette : ' + e.message, 'err');

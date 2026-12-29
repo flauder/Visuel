@@ -88,7 +88,7 @@ function normalizeLayout(raw) {
   return Object.keys(out).length ? out : null;
 }
 
-const META_STRINGS = ['source', 'creator', 'license', 'sourceUrl', 'styleBibleId', 'directionId', 'chosenBy', 'importId', 'textHash'];
+const META_STRINGS = ['source', 'creator', 'license', 'sourceUrl', 'styleBibleId', 'directionId', 'chosenBy', 'importId', 'textHash', 'rejectedAi'];
 
 /** Métadonnées d'image : champs texte typés et bornés, score numérique, vérification booléenne. */
 function normalizeImageMeta(raw) {

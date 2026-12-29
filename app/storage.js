@@ -240,17 +240,29 @@ export async function loadProjectState() {
     const markPending = s => { s.pendingImageRef = s.image.slice(STORAGE_IDB_PREFIX.length); s.image = ''; pending++; };
     const db = await STORAGE_openDb();
     if (db) {
+      // Références dédupliquées, lues dans une seule transaction (C02)
+      const keys = [...new Set(allSlides.filter(isRef).map(s => s.image.slice(STORAGE_IDB_PREFIX.length)))];
+      let values = null;
       try {
-        for (const s of allSlides) {
-          if (!isRef(s)) continue;
-          const key = s.image.slice(STORAGE_IDB_PREFIX.length);
-          let val;
-          try { val = await STORAGE_tx(db, 'readonly', store => store.get(key)); } catch { markPending(s); continue; }
-          if (typeof val === 'string') s.image = val;
-          else s.image = ''; // clé absente de la base : image réellement manquante
-        }
+        values = await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORAGE_STORE, 'readonly');
+          const store = tx.objectStore(STORAGE_STORE);
+          const reqs = keys.map(k => [k, store.get(k)]);
+          // Résultats lus à la fin de la transaction (toutes les requêtes ont alors abouti)
+          tx.oncomplete = () => resolve(new Map(reqs.map(([k, r]) => [k, r.result])));
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      } catch {
+        values = null; // lecture impossible : toutes les références restent en attente
       } finally {
         try { db.close(); } catch {}
+      }
+      for (const s of allSlides) {
+        if (!isRef(s)) continue;
+        if (!values) { markPending(s); continue; }
+        const val = values.get(s.image.slice(STORAGE_IDB_PREFIX.length));
+        s.image = typeof val === 'string' ? val : ''; // clé absente de la base : image réellement manquante
       }
     } else {
       allSlides.forEach(s => { if (isRef(s)) markPending(s); });

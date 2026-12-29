@@ -217,3 +217,17 @@ test('B09 — mot de 80 caractères sans espace : découpé à la largeur de la 
     }
   } finally { globalThis.document = prev; }
 });
+
+test('A05 — Excel : lignes au-delà du plafond signalées (l’en-tête n’est pas compté)', async () => {
+  const { parseSheet } = await import('../app/engine/xlsx.js');
+  const row = (r, a, b) => `<row r="${r}"><c r="A${r}" t="inlineStr"><is><t>${a}</t></is></c><c r="B${r}"><v>${b}</v></c></row>`;
+  const xml = n => `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Vente</t></is></c><c r="B1" t="inlineStr"><is><t>Montant</t></is></c></row>${Array.from({ length: n }, (_, i) => row(i + 2, `V${i}`, 1)).join('')}</sheetData></worksheet>`;
+  const exact = parseSheet(xml(3), [], [], { maxRows: 3 });
+  assert.equal(exact.truncated, false);
+  assert.equal(exact.filter(r => r.length).length, 4, 'en-tête + 3 lignes de données');
+  const cut = parseSheet(xml(4), [], [], { maxRows: 3 });
+  assert.equal(cut.truncated, true);
+  const [t] = detectTables(cut);
+  assert.equal(t.truncated, true);
+  assert.match(analyzeColumn(t, { labelCol: 0, valueCol: 1 }).briefLines[0], /total partiel/);
+});
