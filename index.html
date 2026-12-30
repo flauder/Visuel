@@ -213,6 +213,15 @@
         <span id="save-indicator" class="save-hint"></span>
       </div>
       <div class="studio-actions">
+        <div class="tool-group edit-group" role="group" aria-label="Historique et affichage">
+          <button type="button" class="btn btn-quiet btn-icon btn-sm" id="btn-undo" data-icon="undo-2" disabled title="Rien à annuler" aria-label="Annuler"></button>
+          <button type="button" class="btn btn-quiet btn-icon btn-sm" id="btn-redo" data-icon="redo-2" disabled title="Rien à rétablir" aria-label="Rétablir"></button>
+          <div class="fmt-toggle" id="fmt-toggle" role="group" aria-label="Format du support">
+            <button type="button" data-format="4:5" aria-pressed="true" title="Carrousel LinkedIn 4:5">4:5</button>
+            <button type="button" data-format="16:9" aria-pressed="false" title="Présentation 16:9">16:9</button>
+          </div>
+          <button type="button" class="btn btn-quiet btn-sm" id="btn-present" data-icon="play" title="Présenter en plein écran (F)">Présenter</button>
+        </div>
         <div class="tool-group" role="group" aria-label="Fichier projet">
           <button type="button" class="btn btn-ghost btn-sm btn-new" id="btn-new-project" data-icon="file-plus" title="Tout effacer et commencer un nouveau projet">Nouveau projet</button>
           <button type="button" class="btn btn-quiet btn-sm" id="btn-save-json" data-icon="save" title="Enregistrer le projet (.json)">Enregistrer</button>
@@ -235,6 +244,7 @@
       <aside class="rail" aria-label="Pages du support">
         <div class="rail-head"><span>Pages</span><span id="rail-count" class="meta-count"></span></div>
         <div class="thumbs" id="thumbs"></div>
+        <button type="button" class="rail-add" id="btn-rail-add" data-icon="plus" title="Ajouter une slide à la fin">Nouvelle slide</button>
       </aside>
 
       <div class="stage">
@@ -247,12 +257,6 @@
           <div class="progress-bar"><div class="progress-fill" id="gen-progress-fill"></div></div>
         </div>
 
-        <div id="nokey-banner" class="nokey-banner hidden" role="note">
-          <span class="nokey-dot" aria-hidden="true"></span>
-          <p>Visuels éditoriaux dessinés sans clé. Pour des photos réelles, ajoutez une clé <strong>Pexels</strong> (gratuite) ou <strong>Gemini</strong>.</p>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-nokey-keys" data-icon="key">Clés IA</button>
-          <button type="button" class="btn btn-quiet btn-icon btn-sm" id="btn-nokey-close" data-icon="x" aria-label="Masquer ce message" title="Masquer"></button>
-        </div>
 
         <div class="stage-canvas">
           <div class="canvas-frame" id="studio-frame">
@@ -261,7 +265,18 @@
           </div>
         </div>
 
+        <div id="studio-toast" class="studio-toast hidden" role="status" aria-live="polite">
+          <span class="st-msg"></span>
+          <button type="button" class="btn btn-quiet btn-sm" id="btn-toast-undo" data-icon="undo-2">Annuler</button>
+        </div>
+
         <div class="stage-foot">
+          <div id="nokey-banner" class="nokey-banner hidden" role="note" title="Visuels éditoriaux dessinés sans clé. Pour des photos réelles, ajoutez une clé Pexels (gratuite) ou Gemini.">
+            <span class="nokey-dot" aria-hidden="true"></span>
+            <p>Visuels éditoriaux dessinés sans clé. Pour des photos réelles, ajoutez une clé <strong>Pexels</strong> (gratuite) ou <strong>Gemini</strong>.</p>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-nokey-keys" data-icon="key">Clés IA</button>
+            <button type="button" class="btn btn-quiet btn-icon btn-sm" id="btn-nokey-close" data-icon="x" aria-label="Masquer ce message" title="Masquer"></button>
+          </div>
           <div class="slide-nav">
             <button type="button" class="btn btn-icon" id="btn-prev" data-icon="chevron-left" aria-label="Slide précédente" title="Slide précédente (flèche gauche)"></button>
             <strong id="slide-counter" class="counter-txt">1 / 6</strong>
@@ -275,7 +290,6 @@
           <div class="add-head">
             <label class="add-label" for="edit-command">Ajouter sur cette slide</label>
             <span id="add-scope" class="add-scope">Slide 01</span>
-            <button type="button" class="btn btn-quiet btn-sm add-undo" id="btn-undo" data-icon="undo-2" disabled title="Annuler la dernière modification (Ctrl+Z)">Annuler</button>
           </div>
           <div class="ov-search command-row">
             <textarea id="edit-command" class="txt" rows="1" autocomplete="off" spellcheck="true" placeholder="Un texte à intégrer ou une consigne pour cette slide"></textarea>

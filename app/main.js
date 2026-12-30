@@ -29,6 +29,10 @@ import { extractDominantColors, buildBrandPalette, brandToThemePalette } from '.
 import { imageConceptsForDirection, collectUsedUrls, missingImageIndices, packDirections, migrateProject } from './engine/dirimages.js';
 import { FONT_PAIRS, getFontPair, normalizeFontSettings, availableWeightLevels } from './engine/fontpairs.js';
 import { ensureFontsLoaded, loadPreviewFonts, failedFontFamilies } from './fonts.js';
+import { captureState, restoreState, createUndoRedo } from './engine/history.js';
+import { initDirectEdit } from './directedit.js';
+import { initRailOps } from './railops.js';
+import { initPresent } from './present.js';
 
 preloadLexicon().catch(() => {});
 preloadMetaphors().catch(() => {});
@@ -96,6 +100,11 @@ const state = {
   exporting: false,
   stopRequested: false
 };
+// Temps 2 (manipulation directe) : présentation plein écran, opérations du rail, aperçu au survol
+let present = null;
+let railOps = null;
+let previewState = null;
+let formatShown = '';
 // Valeurs d'un projet vierge (« Nouveau projet ») : copie prise avant toute restauration
 const INITIAL_STATE = JSON.parse(JSON.stringify(state));
 // Vrai pendant « Nouveau projet » : aucune sauvegarde n'est alors écrite
@@ -571,6 +580,8 @@ const navButtons = step => document.querySelectorAll(step ? `.desktop-tabs [data
 function goStep(n, { force = false } = {}) {
   if (String(n) === document.body.dataset.activeStep && !force) return;
   stopAllVoice();
+  // Sortie du Studio : saisie sur la slide validée, aperçu au survol retiré
+  if (n !== 3) { directEdit?.reset(); cancelPreview(false); }
   state.step = n;
   document.body.dataset.activeStep = String(n);
   [1, 2, 3, 4].forEach(i => {
@@ -724,10 +735,24 @@ function makeThumbButton() {
   // Raccourci au survol : sélectionne la slide et place le curseur dans « Ajouter sur cette slide »
   const plus = document.createElement('span');
   plus.className = 'thumb-add';
-  plus.dataset.icon = 'plus';
-  plus.title = 'Ajouter sur cette slide';
+  // Pictogramme « texte » : le + rond entre deux miniatures sert à ajouter une slide
+  plus.dataset.icon = 'type';
+  plus.title = 'Ajouter un texte ou une consigne sur cette slide';
   plus.setAttribute('aria-hidden', 'true');
-  btn.append(cv, sp, plus);
+  // Menu de la miniature (Dupliquer, Supprimer, Monter, Descendre) et nouvelle slide juste après
+  const more = document.createElement('span');
+  more.className = 'thumb-more';
+  more.dataset.icon = 'ellipsis';
+  more.title = 'Actions de la slide (clic droit)';
+  more.setAttribute('aria-hidden', 'true');
+  const ins = document.createElement('span');
+  ins.className = 'thumb-insert';
+  ins.dataset.icon = 'plus';
+  ins.title = 'Nouvelle slide ici';
+  ins.setAttribute('aria-hidden', 'true');
+  btn.draggable = true;
+  btn.title = 'Glisser pour déplacer · clic droit : dupliquer, supprimer';
+  btn.append(cv, sp, plus, more, ins);
   return btn;
 }
 
@@ -744,7 +769,7 @@ function syncThumbsStructure() {
     const num = String(i + 1);
     const sp = b.querySelector('.thumb-num');
     if (sp && sp.textContent !== num) sp.textContent = num;
-    b.setAttribute('aria-label', `Slide ${num}`);
+    if (b.getAttribute('aria-label') !== `Slide ${num}`) b.setAttribute('aria-label', `Slide ${num}`);
   }
 }
 
@@ -947,6 +972,14 @@ async function switchDirection(idx) {
   if (state.step === 3) maybeAutoGenerateImages();
 }
 
+/* Slide affichée : rendue avec ses zones de texte (édition directe) ; le champ en cours de saisie est masqué
+ * (la zone de saisie le remplace). Miniatures, aperçus et exports ne passent jamais par ici. */
+let directEdit = null;
+function paintMain(slide, idx, total, m) {
+  return renderSlideToCanvas($('slide-canvas'), slide, idx, total, { ...m, hitRegions: true, hideField: directEdit?.hideFieldFor(slide) || null })
+    .then(r => { if (r !== false) directEdit?.refresh(); return r; });
+}
+
 async function renderStudio(rebuildThumbs = false) {
   updateNoKeyBanner();
   if (!state.slides.length) return;
@@ -964,6 +997,9 @@ async function renderStudio(rebuildThumbs = false) {
   $('btn-next').disabled = activeIdx >= state.slides.length - 1;
 
   const kind = s.kind || 'photo';
+  // Autre slide affichée : saisie en cours validée, sélection retirée
+  directEdit?.track(s);
+  syncFormatToggle();
   updateKindBadge(kind);
   syncAddScope(activeIdx, kind);
   syncShapePills(kind);
@@ -992,14 +1028,14 @@ async function renderStudio(rebuildThumbs = false) {
   slideCssWidth = $('slide-canvas').clientWidth || slideCssWidth;
   const ls = liveScale();
   const progressive = ls < 0.85;
-  await renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, progressive ? { ...meta(), scale: ls } : meta());
+  await paintMain(s, activeIdx, state.slides.length, progressive ? { ...meta(), scale: ls } : meta());
   if (tok !== studioRenderToken) return;
   // … puis en pleine définition dès que l'interface est calme (aucun travail pendant une navigation rapide)
   clearTimeout(fullDefTimer);
   if (progressive) {
     fullDefTimer = setTimeout(() => {
       if (tok !== studioRenderToken || state.active !== activeIdx || state.slides[activeIdx] !== s || state.step !== 3) return;
-      renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, meta());
+      paintMain(s, activeIdx, state.slides.length, meta());
     }, 120);
   }
   if (lastPainted.idx !== -1 && (lastPainted.idx !== activeIdx || lastPainted.slides !== state.slides)) frameTransition();
@@ -1033,7 +1069,11 @@ function frameTransition() {
  * Moins de pixels à rastériser par frame ; le rendu définitif (et tout ce qui le lit) reste identique. */
 let slideCssWidth = 0;
 if (typeof ResizeObserver === 'function' && $('slide-canvas')) {
-  new ResizeObserver(entries => { for (const e of entries) slideCssWidth = e.contentRect.width; }).observe($('slide-canvas'));
+  new ResizeObserver(entries => {
+    for (const e of entries) slideCssWidth = e.contentRect.width;
+    // Zones et saisie repositionnées à la nouvelle taille d'affichage
+    directEdit?.refresh();
+  }).observe($('slide-canvas'));
 }
 function liveScale() {
   const W = state.format === '16:9' ? 1600 : 1080;
@@ -1050,13 +1090,13 @@ function paintSlideLive() {
   cancelAnimationFrame(liveRaf);
   liveRaf = requestAnimationFrame(() => {
     if (state.slides[idx] !== slide || state.active !== idx) return;
-    renderSlideToCanvas($('slide-canvas'), slide, idx, state.slides.length, { ...meta(), scale: liveScale() });
+    paintMain(slide, idx, state.slides.length, { ...meta(), scale: liveScale() });
   });
   clearTimeout(livePaintTimer);
   livePaintTimer = setTimeout(() => {
     cancelAnimationFrame(liveRaf);
     if (state.slides[idx] !== slide || state.active !== idx || state.step !== 3) return;
-    renderSlideToCanvas($('slide-canvas'), slide, idx, state.slides.length, meta());
+    paintMain(slide, idx, state.slides.length, meta());
   }, 250);
 }
 
@@ -1229,7 +1269,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
   };
   const refresh = async (s, i) => {
     if (background) { scheduleDirectionCardsRefresh(); return; }
-    if (state.active === i && isForeground()) await renderSlideToCanvas($('slide-canvas'), s, i, slides.length, meta());
+    if (state.active === i && isForeground()) await paintMain(s, i, slides.length, meta());
     if (isForeground()) await updateSingleThumb(i);
   };
 
@@ -1374,7 +1414,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
       } catch (e) {
         s.loading = false; busyChanged();
         if (!background && deckVersion === myDeckVersion && state.active === i && isForeground()) {
-          await renderSlideToCanvas($('slide-canvas'), s, i, slides.length, meta());
+          await paintMain(s, i, slides.length, meta());
         }
         if (e.name === 'AbortError' || stopped()) {
           aborted = true;
@@ -1450,6 +1490,7 @@ function loadDemo() {
   state.directions = buildThreeDirections(baseDemoSlides, demoCtx, resolvePalette({ universeId: state.universeId }));
   state.activeDirection = 0;
   state.slides = state.directions[0].slides;
+  resetHistoryForNewDeck();
   state.active = 0;
   armAutoImages(true);
   saveLocal(true);
@@ -1485,7 +1526,7 @@ bindPills('pills-audience', v => {
 });
 bindPills('pills-objective', v => { state.objective = v; saveLocal(); });
 bindPills('pills-tone', v => { state.tone = v; saveLocal(); });
-bindPills('pills-format', v => { state.format = v; saveLocal(); });
+bindPills('pills-format', v => { state.format = v; formatShown = ''; syncFormatToggle(); saveLocal(); });
 bindPills('pills-style', v => { state.imageStyle = v; saveLocal(); });
 $('audience-custom')?.addEventListener('input', e => { state.customAudience = e.target.value; saveLocal(); });
 $('pages-select').addEventListener('change', async e => {
@@ -1709,6 +1750,7 @@ async function runAnalyze() {
     state.directions = dirs;
     state.activeDirection = 0;
     state.slides = dirs[0]?.slides || withDataSlides(res.slides.map(s => normalizeSlide({ ...s, image: '' })), prep.dataSlides, normalizeSlide);
+    resetHistoryForNewDeck();
     const droppedData = prep.dataSlides.length - (state.slides.length - baseLen);
     if (droppedData > 0) fallbackNote = [fallbackNote, `${droppedData} slide${droppedData > 1 ? 's' : ''} de données non ajoutée${droppedData > 1 ? 's' : ''} (limite de ${MAX_DECK_SLIDES} pages).`].filter(Boolean).join(' ');
     // Photos importées : placées sur les slides photo (sens, cadre, netteté), sans IA
@@ -1773,6 +1815,7 @@ $('btn-refine').addEventListener('click', async () => {
     state.directions = dirs;
     state.activeDirection = 0;
     state.slides = dirs[0]?.slides || withDataSlides(res.slides.map(s => normalizeSlide({ ...s, image: '' })), prep.dataSlides, normalizeSlide);
+    resetHistoryForNewDeck();
     // Photos importées : placées sur les slides photo (Métaphore et Réel), sans IA
     placeImportedPhotos();
     armAutoImages(true);
@@ -1864,6 +1907,7 @@ $('btn-regen-all').addEventListener('click', generateAllMissingImages);
 $('theme-pills').addEventListener('click', async e => {
   const b = e.target.closest('.theme-btn');
   if (!b || !THEMES[b.dataset.theme]) return;
+  pushUndo('changement de palette');
   state.themeId = b.dataset.theme;
   state.customPalette = null;
   syncThemePills();
@@ -1876,6 +1920,7 @@ $('theme-pills').addEventListener('click', async e => {
 $('vstyle-pills').addEventListener('click', async e => {
   const b = e.target.closest('.shape-pill');
   if (!b || !VISUAL_STYLES.some(v => v.id === b.dataset.vstyle)) return;
+  pushUndo('changement d’habillage');
   state.visualStyle = b.dataset.vstyle;
   syncVStylePills();
   saveLocal();
@@ -1884,10 +1929,12 @@ $('vstyle-pills').addEventListener('click', async e => {
   setStatus('stage3-status', `Habillage graphique : ${lbl}.`, 'ok');
 });
 
+const DESIGN_LABELS = { fontStyle: 'changement de style de titre', bgTexture: 'changement de texture', corners: 'changement des angles', titleAlign: 'changement d’alignement' };
 function bindDesignGroup(id, attr, prop) {
   $(id)?.addEventListener('click', async e => {
     const b = e.target.closest('.shape-pill');
     if (!b || !b.dataset[attr]) return;
+    if (state[prop] !== b.dataset[attr]) pushUndo(DESIGN_LABELS[prop] || 'changement de style');
     state[prop] = b.dataset[attr];
     syncDesignPills();
     saveLocal();
@@ -1913,13 +1960,15 @@ async function onShapePick(e) {
   const b = e.target.closest('.shape-pill');
   const s = state.slides[state.active];
   if (!b || !s || !VALID_KINDS.has(b.dataset.kind) || s.kind === b.dataset.kind) return;
+  cancelPreview(false);
+  pushUndo('changement de forme');
   s.kind = b.dataset.kind;
   updateKindBadge(s.kind);
   syncShapePills(s.kind);
   syncSlideEditors(s);
   renderMissingBox(s);
   syncAddScope(state.active, s.kind);
-  await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+  await paintMain(s, state.active, state.slides.length, meta());
   queueThumbs([state.active]);
   saveLocal();
 }
@@ -1938,6 +1987,7 @@ $('direction-cards')?.addEventListener('click', async e => {
   if (!b) return;
   const idx = Number(b.dataset.dir);
   if (Number.isNaN(idx)) return;
+  if (idx !== state.activeDirection) pushUndo('changement de direction');
   await switchDirection(idx);
 });
 
@@ -1946,6 +1996,8 @@ $('universe-cards')?.addEventListener('click', async e => {
   const b = e.target.closest('.ver-card');
   const u = b && getUniverse(b.dataset.universe);
   if (!b || !u) return;
+  cancelPreview(false);
+  pushUndo('changement d’univers');
   state.universeId = u.id;
   state.themeId = u.themeId;
   state.customPalette = null;
@@ -1970,6 +2022,8 @@ $('concept-cards')?.addEventListener('click', async e => {
   const idx = Number(b.dataset.cidx);
   const c = s.concepts[idx];
   if (!c) return;
+  cancelPreview(false);
+  pushUndo('choix de la proposition');
   s.conceptChosen = { index: idx, chosenBy: 'user' };
   s.kind = familyToKind(c.family, s);
   s.why = c.why || s.why;
@@ -2009,6 +2063,7 @@ $('missing-actions')?.addEventListener('click', async e => {
   if (!b || !s) return;
   const act = b.dataset.missing;
   if (act === 'data-warning') return;
+  if (!['add-photo', 'fill-chart'].includes(act)) pushUndo('complément de la slide');
   const beforeContent = contentSnapshot(s);
   if (act === 'add-photo') {
     if (NON_IMAGE_KINDS.includes(s.kind)) {
@@ -2050,14 +2105,18 @@ $('missing-actions')?.addEventListener('click', async e => {
   const contentPatch = contentDiff(beforeContent, s);
   if (Object.keys(contentPatch).length) syncTextToDirections(state.active, contentPatch, beforeContent.title);
   renderMissingBox(s);
-  await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
+  await paintMain(s, state.active, state.slides.length, meta());
   queueThumbs([state.active]);
   saveLocal();
 });
 
+const PANEL_FIELD_LABELS = { 'edit-title': 'saisie du titre', 'edit-caption': 'saisie de la conclusion', 'edit-left': 'saisie du chiffre 1', 'edit-right': 'saisie du chiffre 2', 'edit-prompt': 'saisie de la consigne d’image', 'edit-chart': 'saisie des données du graphique', 'edit-list': 'saisie des éléments', 'edit-quote': 'saisie de la citation' };
 ['edit-title', 'edit-caption', 'edit-left', 'edit-right', 'edit-prompt', 'edit-chart', 'edit-list', 'edit-quote'].forEach(id => {
+  $(id)?.addEventListener('focusout', closeTypingBurst);
   $(id)?.addEventListener('input', () => {
     const s = state.slides[state.active]; if (!s) return;
+    // Une entrée d'historique par salve de frappe, prise avant la modification
+    noteTypingBurst(`${state.active}:${id}`, PANEL_FIELD_LABELS[id]);
     const prevTitle = s.title;
     const before = contentSnapshot(s);
     s.title = $('edit-title').value;
@@ -2107,7 +2166,7 @@ function beginSlideOp(targetSlide, targetIdx) {
       if (slideOps.get(targetSlide) !== id) return;
       targetSlide.loading = false; busyChanged();
       if (state.slides[targetIdx] === targetSlide && state.active === targetIdx && deckVersion === deck) {
-        await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
+        await paintMain(targetSlide, targetIdx, state.slides.length, meta());
       }
     },
     stale() { setStatus('stage3-status', 'Image abandonnée : le projet, la direction ou la slide a changé pendant la création.', ''); }
@@ -2127,7 +2186,7 @@ async function runFreeAiImage() {
   $('btn-free-ai').disabled = true;
   $('btn-free-4').disabled = true;
   targetSlide.loading = true; busyChanged();
-  await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
+  await paintMain(targetSlide, targetIdx, state.slides.length, meta());
   setStatus('stage3-status', `Création de « ${prompt.slice(0, 48)} » par l’IA gratuite (qualité limitée, environ 45 s)…`);
   try {
     const seed = Math.floor(Math.random() * 999999);
@@ -2178,7 +2237,7 @@ async function regenerateSlideImage(instruction = '') {
   $('edit-prompt').value = prompt;
   ['btn-regen-one', 'btn-img-refine'].forEach(id => { if ($(id)) $(id).disabled = true; });
   targetSlide.loading = true; busyChanged();
-  await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
+  await paintMain(targetSlide, targetIdx, state.slides.length, meta());
   setStatus('stage3-status', instruction ? `Nouvelle image : ${applied.join(', ')}…` : 'Création de l’image sur mesure…');
   try {
     const out = await generateCustomImage({ prompt, aspectRatio: ratio, providers, impl: imageProviderImpl(targetSlide, concept, bible) });
@@ -2531,6 +2590,7 @@ $('file-json').addEventListener('change', e => {
       const imported = restoreDirections(normalized.slides, d.directions, proj.directionIndex);
       state.slides = imported.slides;
       state.directions = imported.directions;
+      resetHistoryForNewDeck();
       state.activeDirection = imported.activeDirection;
       state.active = 0;
       syncControlsFromState();
@@ -2583,11 +2643,13 @@ function stepSlide(delta, absolute = null) {
 }
 document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey;
-  const inField = !!e.target.closest('input,textarea,select');
+  const inField = !!e.target.closest?.('input,textarea,select,[contenteditable]');
   if (state.step === 1 && mod && e.key === 'Enter' && e.target.id === 'idea-input') {
     e.preventDefault(); $('btn-analyze').click(); return;
   }
   if (state.step === 3) {
+    // Présentation en cours ou dialogue ouvert : ses propres touches
+    if (present?.isOpen() || document.querySelector('dialog[open]')) return;
     if (mod && e.key === 'Enter') {
       e.preventDefault();
       if ($('edit-command').value.trim()) runEditCommand(); else $('edit-command').focus();
@@ -2595,6 +2657,17 @@ document.addEventListener('keydown', e => {
     }
     if (mod && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z') && !inField) {
       e.preventDefault(); undoLast(); return;
+    }
+    if (mod && !e.altKey && !inField && ((e.key === 'y' || e.key === 'Y') || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) {
+      e.preventDefault(); redoLast(); return;
+    }
+    // Zone de texte sélectionnée sur la slide : Suppr ne supprime pas la slide (Échap retire la sélection)
+    if (!inField && directEdit?.selectedId() && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); return; }
+    if (!inField && railOps?.onKey(e)) return;
+    if (!inField && !mod && !e.altKey && e.key === 'Enter' && directEdit?.editSelected()) { e.preventDefault(); return; }
+    if (!inField && e.key === 'Escape') directEdit?.deselect();
+    if (!inField && !mod && !e.altKey && (e.key === 'f' || e.key === 'F') && state.slides.length) {
+      e.preventDefault(); present?.open(); return;
     }
     if ((mod && (e.key === 'k' || e.key === 'K')) || (!inField && e.key === '/')) {
       e.preventDefault(); $('edit-command').focus(); $('edit-command').select(); return;
@@ -2806,51 +2879,126 @@ function editFeedback(msg, isErr = false, actions = []) {
 }
 function hideEditFeedback() { $('edit-feedback')?.classList.add('hidden'); }
 
-/* Historique d'annulation : états des slides des trois directions avant chaque modification faite par
- * « Ajouter sur cette slide » ou par la retouche (20 états au plus). Ctrl+Z hors champ de saisie. */
-const undoHistory = createHistory(20);
+/* Historique global Annuler / Rétablir : état complet du Studio (slides des trois directions, réglages : univers,
+ * palette, polices, taille des titres, format, direction et proposition) avant chaque action (40 états au plus).
+ * Ctrl+Z / Ctrl+Y (ou Ctrl+Maj+Z) hors champ de saisie ; boutons Annuler et Rétablir dans la barre du Studio. */
+const undoHistory = createUndoRedo(40);
 let slideTextBusy = false;
 let slideTextAbort = null;
+let restoringHistory = false;
 function deckListsNow() {
   syncDirectionSlides();
   return state.directions?.length ? state.directions.map((d, i) => (i === state.activeDirection ? state.slides : (Array.isArray(d?.slides) ? d.slides : []))) : [state.slides];
 }
 function updateUndoButton() {
-  const b = $('btn-undo');
-  if (!b) return;
-  const top = undoHistory.peek();
-  b.disabled = !top || slideTextBusy;
-  b.title = top ? `Annuler : ${top.label} (Ctrl+Z)` : 'Rien à annuler';
+  const u = undoHistory.peekUndo();
+  const r = undoHistory.peekRedo();
+  for (const id of ['btn-undo']) {
+    const b = $(id);
+    if (!b) continue;
+    b.disabled = !u || slideTextBusy;
+    b.title = u ? `Annuler : ${u.label} (Ctrl+Z)` : 'Rien à annuler';
+    b.setAttribute('aria-label', u ? `Annuler : ${u.label}` : 'Annuler');
+  }
+  const rb = $('btn-redo');
+  if (rb) {
+    rb.disabled = !r || slideTextBusy;
+    rb.title = r ? `Rétablir : ${r.label} (Ctrl+Y)` : 'Rien à rétablir';
+    rb.setAttribute('aria-label', r ? `Rétablir : ${r.label}` : 'Rétablir');
+  }
 }
-function pushUndo(label) {
+/** État actuel (avant une action), sans l'enregistrer. */
+function captureNow(label) {
   syncDirectionSlides();
-  undoHistory.push(snapshotDeck({ slides: state.slides, directions: state.directions, activeDirection: state.activeDirection, active: state.active }, label));
+  return captureState(state, label);
+}
+/** Enregistre l'état actuel avant une action (libellé affiché dans l'infobulle d'Annuler). */
+function pushUndo(label) {
+  if (restoringHistory || previewActive()) return;
+  closeTypingBurst();
+  undoHistory.record(captureNow(label));
   updateUndoButton();
 }
-function dropUndo() { undoHistory.pop(); updateUndoButton(); }
+/** État pris avant une action asynchrone ou une saisie (édition directe), enregistré une fois validée. */
+function recordUndo(snap) {
+  if (!snap || restoringHistory) return;
+  undoHistory.record(snap);
+  updateUndoButton();
+}
+function dropUndo() { undoHistory.drop(); updateUndoButton(); }
+/** Nouveau support (exemple, analyse, projet ouvert) : l'historique du support précédent ne s'applique plus. */
+function resetHistoryForNewDeck() {
+  closeTypingBurst();
+  directEdit?.reset();
+  undoHistory.clear();
+  updateUndoButton();
+}
+
+async function applyHistorySnap(snap, verb) {
+  directEdit?.reset();
+  cancelPreview(false);
+  restoringHistory = true;
+  try {
+    const prevDir = state.activeDirection;
+    const r0 = $('studio-frame')?.getBoundingClientRect();
+    const res = restoreState(state, snap);
+    if (res.directionChanged && state.generating) {
+      state.stopRequested = true;
+      genAbort?.abort();
+      autoGenDeck = '';
+    }
+    // Annulation : toute requête d'image ou de réécriture en cours sur l'ancien état est abandonnée
+    bumpDeckVersion();
+    clampActive();
+    lastSelectedThumb = -1;
+    if (res.directionChanged || prevDir !== state.activeDirection) syncDirectionCardsState();
+    syncControlsFromState();
+    syncFormatToggle();
+    if (res.formatChanged) {
+      $('studio-frame')?.classList.toggle('wide', state.format === '16:9');
+      animateFrameFormat(r0);
+    }
+    saveLocal(true);
+    await renderStudio(true);
+    requestDirectionCardsRefresh();
+  } finally {
+    restoringHistory = false;
+  }
+  updateUndoButton();
+  editFeedback(`${verb} : ${snap.label}.`);
+  setStatus('stage3-status', `${verb} : ${snap.label}.`, 'ok');
+}
 async function undoLast() {
   if (slideTextBusy) return;
-  const snap = undoHistory.pop();
+  closeTypingBurst();
+  const snap = undoHistory.undo(captureNow(''));
   updateUndoButton();
   if (!snap) { editFeedback('Rien à annuler.'); return; }
-  const lists = restoreDeckLists(snap, deckListsNow());
-  if (state.directions?.length && lists.length === state.directions.length) {
-    state.directions.forEach((d, i) => { if (d) d.slides = lists[i]; });
-    state.slides = state.directions[state.activeDirection].slides;
-  } else {
-    state.slides = lists[0];
-    syncDirectionSlides();
-  }
-  // Annulation : toute requête d'image ou de réécriture en cours sur l'ancien état est abandonnée
-  bumpDeckVersion();
-  state.active = snap.active;
-  clampActive();
-  if (snap.activeDirection !== state.activeDirection && state.directions?.[snap.activeDirection]) await switchDirection(snap.activeDirection);
-  saveLocal(true);
-  await renderStudio(true);
-  editFeedback(`Annulé : ${snap.label}.${undoHistory.size ? ' Annuler encore : Ctrl+Z.' : ''}`);
+  await applyHistorySnap(snap, 'Annulé');
+}
+async function redoLast() {
+  if (slideTextBusy) return;
+  closeTypingBurst();
+  const snap = undoHistory.redo(captureNow(''));
+  updateUndoButton();
+  if (!snap) { editFeedback('Rien à rétablir.'); return; }
+  await applyHistorySnap(snap, 'Rétabli');
 }
 $('btn-undo')?.addEventListener('click', undoLast);
+$('btn-redo')?.addEventListener('click', redoLast);
+
+/* Saisie dans le panneau Texte : une entrée d'historique par salve de frappe (même champ, pauses < 1,2 s). */
+const typingBurst = { key: null, timer: 0 };
+function closeTypingBurst() { clearTimeout(typingBurst.timer); typingBurst.key = null; }
+function noteTypingBurst(key, label) {
+  if (typingBurst.key !== key) {
+    closeTypingBurst();
+    if (!restoringHistory) { undoHistory.record(captureNow(label)); updateUndoButton(); }
+    typingBurst.key = key;
+  }
+  clearTimeout(typingBurst.timer);
+  typingBurst.timer = setTimeout(() => { typingBurst.key = null; }, 1200);
+}
 
 /** Portée de la barre : numéro et forme de la slide active, exemple de saisie adapté. */
 function syncAddScope(idx, kind) {
@@ -3188,6 +3336,10 @@ async function resetProject() {
   resetting = true;
   try {
     stopAllVoice();
+    // Saisie sur la slide, aperçu au survol, présentation : fermés avant d'effacer
+    directEdit?.reset();
+    cancelPreview(false);
+    present?.close();
     // Requêtes en cours : génération d'images, préchargement des directions, analyse, réécriture, export
     state.stopRequested = true;
     genAbort?.abort();
@@ -3216,6 +3368,8 @@ async function resetProject() {
     for (const k of Object.keys(state)) if (!(k in INITIAL_STATE)) delete state[k];
     Object.assign(state, JSON.parse(JSON.stringify(INITIAL_STATE)), keep, { slides: [], directions: [], diagnostic: null, step: 1 });
     undoHistory.clear();
+    closeTypingBurst();
+    formatShown = '';
     updateUndoButton();
     slideTextBusy = false;
     // Stockage : projet (localStorage), images (IndexedDB), fichiers importés (IndexedDB)
@@ -3619,6 +3773,8 @@ $('font-pair-grid')?.addEventListener('click', e => {
   const b = e.target.closest('.fontpair-card');
   if (!b) return;
   const p = getFontPair(b.dataset.pair);
+  cancelPreview(false);
+  if (normalizeFontSettings(state.fontPair).id !== p.id) pushUndo('changement de police');
   applyFontSettings({ id: p.id }, `Police « ${p.label} » appliquée (${p.note}) sur tout le support.`);
 });
 
@@ -3627,12 +3783,15 @@ $('font-pair-grid')?.addEventListener('click', e => {
 let scaleGestureTimer = 0;
 function onTitleScaleInput(e) {
   const v = Number(e.target.value) / 100;
+  // Un seul état d'historique par geste sur le curseur
+  if (!scaleGestureTimer && e.type === 'input') pushUndo('taille des titres');
   if ($('font-title-scale-val')) $('font-title-scale-val').textContent = `${Math.round(v * 100)} %`;
   state.fontPair = normalizeFontSettings({ ...normalizeFontSettings(state.fontPair), titleScale: v });
   fontApplyToken++;
   if (state.step === 3 && state.slides.length) paintSlideLive();
   clearTimeout(scaleGestureTimer);
   scaleGestureTimer = setTimeout(() => {
+    scaleGestureTimer = 0;
     saveLocal();
     if (state.step === 3 && state.slides.length) { queueThumbs(); requestDirectionCardsRefresh(); }
   }, 250);
@@ -3658,7 +3817,269 @@ $('insp-tabs')?.addEventListener('click', e => { if (e.target.closest('.insp-tab
 $('font-weight-pills')?.addEventListener('click', e => {
   const b = e.target.closest('.shape-pill');
   if (!b || b.disabled) return;
+  pushUndo('graisse des titres');
   applyFontSettings({ weight: b.dataset.weight }, `Graisse des titres : ${WEIGHT_LABELS[b.dataset.weight] || b.dataset.weight}.`);
 });
 renderFontPicker();
 ensureFontsLoaded(state.fontPair).catch(() => {});
+
+
+/* =================== Temps 2 : manipulation directe dans le Studio =================== */
+
+// ---- Message annulable sous la slide (opérations du rail, suppression)
+let studioToastTimer = 0;
+function showUndoToast(msg) {
+  const t = $('studio-toast');
+  if (!t) return;
+  t.querySelector('.st-msg').textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(studioToastTimer);
+  studioToastTimer = setTimeout(() => t.classList.add('hidden'), 6000);
+}
+$('btn-toast-undo')?.addEventListener('click', () => { $('studio-toast')?.classList.add('hidden'); undoLast(); });
+
+// ---- Format 4:5 / 16:9 sans quitter le Studio
+function syncFormatToggle() {
+  if (formatShown === state.format) return;
+  formatShown = state.format;
+  $('fmt-toggle')?.querySelectorAll('[data-format]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.format === state.format)));
+  $('pills-format')?.querySelectorAll('.pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === state.format)));
+}
+/** Transition douce du cadre : sa taille passe de l'ancien au nouveau format (contenu recadré, jamais déformé). */
+function animateFrameFormat(r0) {
+  const frame = $('studio-frame');
+  if (!frame?.animate || !r0 || !r0.width || reducedMotion?.matches) return;
+  const r1 = frame.getBoundingClientRect();
+  if (!r1.width || (Math.abs(r1.width - r0.width) < 1 && Math.abs(r1.height - r0.height) < 1)) return;
+  frame.getAnimations?.().forEach(a => a.cancel());
+  frame.classList.add('fmt-morph');
+  const a = frame.animate([
+    { width: `${r0.width}px`, height: `${r0.height}px` },
+    { width: `${r1.width}px`, height: `${r1.height}px` }
+  ], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  const end = () => frame.classList.remove('fmt-morph');
+  a.onfinish = end;
+  a.oncancel = end;
+}
+async function setStudioFormat(fmt) {
+  if ((fmt !== '4:5' && fmt !== '16:9') || fmt === state.format || !state.slides.length) return;
+  directEdit?.reset();
+  cancelPreview(false);
+  pushUndo('changement de format');
+  const frame = $('studio-frame');
+  const r0 = frame.getBoundingClientRect();
+  state.format = fmt;
+  syncFormatToggle();
+  frame.classList.toggle('wide', fmt === '16:9');
+  animateFrameFormat(r0);
+  saveLocal();
+  await renderStudio(true);
+  setStatus('stage3-status', fmt === '16:9' ? 'Format 16:9 (présentation) appliqué à tout le support.' : 'Format 4:5 (carrousel LinkedIn) appliqué à tout le support.', 'ok');
+}
+$('fmt-toggle')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-format]');
+  if (b) setStudioFormat(b.dataset.format);
+});
+
+// ---- Aperçu au survol : Univers, Police, Proposition A/B/C (slide affichée seulement, rien n'est enregistré)
+function previewActive() { return !!previewState?.active; }
+function cancelPreview(repaint = true) {
+  if (!previewState) return;
+  clearTimeout(previewState.timer);
+  const was = previewState.active;
+  previewState = null;
+  $('studio-frame')?.classList.remove('is-preview');
+  if (was && repaint && state.step === 3 && state.slides[state.active]) paintSlideLive();
+}
+async function runPreview(kind, payload, key) {
+  if (previewState?.key !== key || state.step !== 3 || directEdit?.isEditing()) return;
+  const idx = state.active;
+  const s = state.slides[idx];
+  if (!s) return;
+  let m = { ...meta(), scale: liveScale() };
+  let slide = s;
+  if (kind === 'univers') {
+    const u = getUniverse(payload);
+    if (!u || u.id === state.universeId) { cancelPreview(); return; }
+    m = { ...m, universeId: u.id, themeId: u.themeId, customPalette: null, visualStyle: u.visualStyle, fontStyle: u.fontStyle, bgTexture: u.bgTexture, corners: u.corners, titleAlign: u.titleAlign, brandLogo: '' };
+  } else if (kind === 'police') {
+    const cur = normalizeFontSettings(state.fontPair);
+    if (getFontPair(payload).id === cur.id) { cancelPreview(); return; }
+    m.fontPair = normalizeFontSettings({ ...cur, id: getFontPair(payload).id });
+    if (!availableWeightLevels(m.fontPair.id).includes(m.fontPair.weight)) m.fontPair.weight = 'normal';
+  } else if (kind === 'proposition') {
+    const ci = Number(payload);
+    const c = s.concepts?.[ci];
+    if (!c || (s.conceptChosen?.index ?? 0) === ci) { cancelPreview(); return; }
+    slide = { ...s, kind: familyToKind(c.family, s), conceptChosen: { index: ci, chosenBy: 'user' } };
+  } else return;
+  previewState.active = true;
+  $('studio-frame').classList.add('is-preview');
+  await renderSlideToCanvas($('slide-canvas'), slide, idx, state.slides.length, m);
+}
+function bindHoverPreview(containerId, selector, kind, attr) {
+  const box = $(containerId);
+  if (!box) return;
+  let leaveTimer = 0;
+  box.addEventListener('pointerover', e => {
+    const card = e.target.closest(selector);
+    if (!card || !box.contains(card) || e.pointerType === 'touch') return;
+    clearTimeout(leaveTimer);
+    const payload = card.dataset[attr];
+    const key = `${kind}:${payload}`;
+    if (previewState?.key === key) return;
+    clearTimeout(previewState?.timer);
+    previewState = { key, active: previewState?.active || false, timer: setTimeout(() => runPreview(kind, payload, key), 60) };
+  });
+  box.addEventListener('pointerout', e => {
+    if (!e.target.closest(selector)) return;
+    const to = e.relatedTarget;
+    if (to && box.contains(to) && to.closest?.(selector)) return;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => cancelPreview(true), 90);
+  });
+}
+bindHoverPreview('universe-cards', '.ver-card', 'univers', 'universe');
+bindHoverPreview('font-pair-grid', '.fontpair-card', 'police', 'pair');
+bindHoverPreview('concept-cards', '.concept-card', 'proposition', 'cidx');
+
+// ---- Rail : réordonner, ajouter, dupliquer, supprimer (les trois directions, limite commune de pages)
+const RAIL_LABELS = { move: 'déplacement de slide', insert: 'nouvelle slide', duplicate: 'duplication de slide', delete: 'suppression de slide' };
+function blankSlide() {
+  return { kind: 'typo', title: 'Nouvelle slide', caption: '', visualMetaphor: '', imagePrompt: STYLE_PROMPTS[state.imageStyle] || '', image: '' };
+}
+function copyThumbPixels(from, to) {
+  const a = from?.querySelector('canvas');
+  const b = to?.querySelector('canvas');
+  if (!a || !b || !a.width) return;
+  b.width = a.width;
+  b.height = a.height;
+  try { b.getContext('2d').drawImage(a, 0, 0); } catch { /* redessinée en arrière-plan */ }
+}
+async function railApply(op) {
+  const n = state.slides.length;
+  if (!n || state.step !== 3) return false;
+  if ((op.type === 'insert' || op.type === 'duplicate') && n >= MAX_DECK_SLIDES) {
+    setStatus('stage3-status', deckLimitMessage(), 'err');
+    return false;
+  }
+  if (op.type === 'delete' && (n <= 1 || op.index < 0 || op.index >= n)) {
+    if (n <= 1) setStatus('stage3-status', 'Un support garde au moins une slide.', 'err');
+    return false;
+  }
+  if (op.type === 'move' && (op.from === op.to || op.from < 0 || op.from >= n || op.to < 0 || op.to >= n)) return false;
+  if (op.type === 'duplicate' && (op.index < 0 || op.index >= n)) return false;
+  directEdit?.reset();
+  pushUndo(RAIL_LABELS[op.type]);
+  const at = op.type === 'insert' ? Math.max(0, Math.min(n, op.at)) : 0;
+  const dirOp = op.type === 'insert' ? { type: 'insert', at, slide: blankSlide() } : op;
+  if (!structuralEditAll(dirOp)) { dropUndo(); return false; }
+  bumpDeckVersion();
+  // Rail mis à jour en place (aucune miniature détruite puis recréée) ; numéros et rendus suivent en arrière-plan
+  const root = $('thumbs');
+  if (op.type === 'move') {
+    const b = root.children[op.from];
+    const ref = root.children[op.to > op.from ? op.to + 1 : op.to] || null;
+    if (b) root.insertBefore(b, ref);
+  } else if (op.type === 'insert') {
+    root.insertBefore(makeThumbButton(), root.children[at] || null);
+  } else if (op.type === 'duplicate') {
+    const src = root.children[op.index];
+    const nb = makeThumbButton();
+    root.insertBefore(nb, src ? src.nextSibling : null);
+    copyThumbPixels(src, nb);
+  } else if (op.type === 'delete') {
+    root.children[op.index]?.remove();
+  }
+  const a = state.active;
+  if (op.type === 'move') state.active = a === op.from ? op.to : (op.from < a && op.to >= a ? a - 1 : (op.from > a && op.to <= a ? a + 1 : a));
+  else if (op.type === 'insert') state.active = at;
+  else if (op.type === 'duplicate') state.active = op.index + 1;
+  else if (op.type === 'delete') state.active = a > op.index ? a - 1 : Math.min(a, state.slides.length - 1);
+  clampActive();
+  lastSelectedThumb = -1;
+  hidePhotoPicker();
+  await renderStudio(false);
+  queueThumbs();
+  requestDirectionCardsRefresh();
+  saveLocal();
+  const dirs = state.directions?.length > 1 ? ` (${state.directions.length} directions)` : '';
+  const msg = op.type === 'move' ? `Slide ${op.from + 1} déplacée en position ${op.to + 1}${dirs}.`
+    : op.type === 'insert' ? `Nouvelle slide en position ${at + 1}${dirs}.`
+      : op.type === 'duplicate' ? `Slide ${op.index + 1} dupliquée${dirs}.`
+        : `Slide ${op.index + 1} supprimée${dirs}.`;
+  showUndoToast(msg);
+  // Nouvelle slide : son titre est aussitôt modifiable sur la slide
+  if (op.type === 'insert') directEdit?.start('title');
+  return true;
+}
+
+// ---- Initialisation : édition directe, rail, présentation
+directEdit = initDirectEdit({
+  state,
+  canvas: $('slide-canvas'),
+  frame: $('studio-frame'),
+  isActive: () => state.step === 3 && !!state.slides[state.active] && !previewActive(),
+  capture: label => captureNow(label),
+  snapshotContent: slide => contentSnapshot(slide),
+  canGrab: slide => !!slide?.image && !NON_IMAGE_KINDS.includes(slide.kind),
+  onLive(slide, idx, before) {
+    if (state.slides[idx] !== slide) return;
+    if (before) {
+      const patch = contentDiff(before, slide);
+      if (Object.keys(patch).length) syncTextToDirections(idx, patch, before.title ?? slide.title);
+    }
+    if (state.active === idx) {
+      // Panneau Texte aligné sur la slide (sans voler le focus)
+      $('edit-title').value = slide.title || '';
+      $('edit-caption').value = slide.caption || '';
+      $('edit-left').value = slide.leftCol || '';
+      $('edit-right').value = slide.rightCol || '';
+      syncSlideEditors(slide);
+    }
+    paintSlideLive();
+  },
+  onCommit(snap, slide, idx) {
+    if (snap) recordUndo(snap);
+    if (state.slides[idx] === slide) {
+      renderMissingBox(slide);
+      queueThumbLater(idx, 60);
+      paintMain(slide, idx, state.slides.length, meta());
+      saveLocal();
+    }
+  },
+  onCancel(slide, idx, before) {
+    if (before && state.slides[idx] === slide) {
+      const patch = contentDiff(before, slide);
+      if (Object.keys(patch).length) syncTextToDirections(idx, patch, before.title ?? slide.title);
+      $('edit-title').value = slide.title || '';
+      $('edit-caption').value = slide.caption || '';
+      syncSlideEditors(slide);
+    }
+    if (state.slides[idx] === slide) paintMain(slide, idx, state.slides.length, meta());
+  }
+});
+// Le recadrage d'une photo ne démarre pas sur une zone de texte
+$('slide-canvas')?.addEventListener('pointerdown', ev => { if (directEdit?.hitAt(ev)) ev.stopImmediatePropagation(); }, true);
+
+railOps = initRailOps({
+  root: $('thumbs'),
+  rail: document.querySelector('.rail'),
+  addBottom: $('btn-rail-add'),
+  count: () => state.slides.length,
+  active: () => state.active,
+  isActive: () => state.step === 3 && state.slides.length > 0,
+  apply: op => railApply(op)
+});
+
+present = initPresent({
+  state,
+  meta: () => meta(),
+  render: (cv, s, i, total, m) => renderSlideToCanvas(cv, s, i, total, m),
+  onClose(i) {
+    if (i !== state.active && state.slides[i]) { state.active = i; renderStudio(false); }
+  }
+});
+$('btn-present')?.addEventListener('click', () => present.open());
+syncFormatToggle();
+updateUndoButton();
