@@ -22,7 +22,7 @@ import { getOpenAIKey, setOpenAIKey, generateImageWithOpenAI } from './openai.js
 import { buildLinkedInPost, validateGeminiPost } from './engine/post.js';
 import { slideDataIssues, exportIssuesMessage } from './engine/chartdata.js';
 import { parseEditCommand, sanitizeActions } from './engine/edit.js';
-import { classifySlideText, isDeckLevel, integrateContent, applyLocalInstruction, meaningShift, validateSlideRewrite, snapshotDeck, restoreDeckLists, createHistory, formHint } from './engine/slideadd.js';
+import { listOf, classifySlideText, isDeckLevel, integrateContent, applyLocalInstruction, meaningShift, validateSlideRewrite, snapshotDeck, restoreDeckLists, createHistory, formHint } from './engine/slideadd.js';
 import { clearDiagramCache } from './infographic.js';
 import { normalizeHumorBeats } from './engine/animate.js';
 import { extractDominantColors, buildBrandPalette, brandToThemePalette } from './engine/brand.js';
@@ -34,7 +34,9 @@ preloadLexicon().catch(() => {});
 preloadMetaphors().catch(() => {});
 
 const CHART_KINDS = ['radar', 'bar', 'line', 'donut'];
-const LIST_KINDS = ['pillars', 'timeline'];
+const LIST_KINDS = ['pillars', 'timeline', 'cycle'];
+/** Étapes affichées par un cycle (même règle que le moteur : moins de 3 étapes → les 4 étapes par défaut). */
+const cycleStepsOf = s => listOf({ ...s, kind: 'cycle' }).items;
 const QUOTE_KINDS = ['quote', 'infographic'];
 const NON_IMAGE_KINDS = ['cycle', 'pillars', 'timeline', 'split', 'quote', 'infographic', 'typo', 'closing', ...CHART_KINDS];
 const $ = id => document.getElementById(id);
@@ -176,6 +178,7 @@ function setStatus(id, msg, type = '') {
   clearTimeout(statusTimers[id]);
   if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
   el.textContent = msg;
+  if (id === 'stage3-status') el.title = msg;
   el.className = 'status-banner' + (type ? ' ' + type : '');
   // Studio : le message s'efface de lui-même (sauf erreur), pour ne pas masquer la slide
   if (id === 'stage3-status' && type !== 'err') {
@@ -250,7 +253,7 @@ function renderMissingBox(s) {
   if (!(s.caption || '').trim()) {
     missing.push({ act: 'add-caption', label: '+ Ajouter une conclusion' });
   }
-  if (!s.kpiPending && !(s.leftCol || '').trim() && !(s.rightCol || '').trim() && !['closing', 'infographic', 'quote', 'pillars'].includes(s.kind)) {
+  if (!s.kpiPending && !(s.leftCol || '').trim() && !(s.rightCol || '').trim() && !['closing', 'infographic', 'quote', 'pillars', 'typo'].includes(s.kind)) {
     missing.push({ act: 'add-kpis', label: '+ Ajouter 2 chiffres clés' });
   }
   // Fidélité des chiffres : données à compléter, exemple ou import partiel, signalés dans l'éditeur
@@ -260,18 +263,22 @@ function renderMissingBox(s) {
   }
   if (missing.length) {
     box.classList.remove('complete');
-    title.textContent = `${missing.length} élément${missing.length > 1 ? 's' : ''} à compléter`;
-    actions.innerHTML = missing.map(m => `<button type="button" class="shape-pill${m.issue ? ' data-issue' : ''}" data-missing="${m.act}">${escapeHtml(m.label)}</button>`).join('');
+    setTextIfChanged(title, `${missing.length} élément${missing.length > 1 ? 's' : ''} à compléter`);
+    setHtmlIfChanged(actions, missing.map(m => `<button type="button" class="shape-pill${m.issue ? ' data-issue' : ''}" data-missing="${m.act}">${escapeHtml(m.label)}</button>`).join(''));
   } else {
     box.classList.add('complete');
-    title.textContent = 'Slide complète · variantes possibles';
-    actions.innerHTML = `
+    setTextIfChanged(title, 'Slide complète · variantes possibles');
+    setHtmlIfChanged(actions, `
       <button type="button" class="shape-pill" data-missing="add-photo">Changer la photo</button>
       <button type="button" class="shape-pill" data-missing="to-radar">Passer en radar</button>
       <button type="button" class="shape-pill" data-missing="to-bar">Passer en barres</button>
-    `;
+    `);
   }
 }
+/* Mises à jour DOM sans effet quand rien ne change (frappe : pas de nouvelle mise en page du panneau à chaque touche) */
+function setTextIfChanged(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
+const lastHtml = new WeakMap();
+function setHtmlIfChanged(el, html) { if (lastHtml.get(el) !== html) { lastHtml.set(el, html); el.innerHTML = html; } }
 
 function syncDesignPills() {
   $('font-pills')?.querySelectorAll('.shape-pill').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.font === state.fontStyle)));
@@ -288,9 +295,20 @@ function syncPresetPills() {
 }
 
 function syncShapePills(kind) {
-  $('shape-pills')?.querySelectorAll('.shape-pill').forEach(b => {
-    b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
-  });
+  for (const id of ['shape-pills', 'shape-quick']) {
+    $(id)?.querySelectorAll('.shape-pill[data-kind]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
+    });
+  }
+}
+
+/* Formes qui ne dessinent jamais « Chiffre · colonne 1 / 2 » (vérifié sur le moteur de rendu, 4:5 et 16:9) ;
+ * la citation ne les montre qu'en 16:9. Les valeurs déjà saisies sont conservées, seuls les champs sont masqués. */
+const COLS_UNUSED_KINDS = ['typo', 'infographic', 'closing'];
+function kindUsesCols(kind, format = state.format) {
+  if (COLS_UNUSED_KINDS.includes(kind)) return false;
+  if (kind === 'quote' && format !== '16:9') return false;
+  return true;
 }
 
 function effectiveAudience() {
@@ -371,9 +389,23 @@ function saveLocal(immediate = false) {
     }
   };
   clearTimeout(saveTimer);
+  saveTimer = null;
+  pendingSave = null;
   if (immediate) write();
-  else saveTimer = setTimeout(write, 400);
+  else { pendingSave = write; saveTimer = setTimeout(() => { saveTimer = null; pendingSave = null; write(); }, 400); }
 }
+/** Sauvegarde différée encore en attente : écrite tout de suite (onglet masqué ou fermé). */
+let pendingSave = null;
+function flushPendingSave() {
+  if (!pendingSave) return;
+  const w = pendingSave;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  pendingSave = null;
+  w();
+}
+window.addEventListener('pagehide', flushPendingSave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingSave(); });
 
 /* ---------- Voice Coordination (zero TTS/mic conflict) ---------- */
 let coachTimer = null;
@@ -528,16 +560,24 @@ function maybeAutoGenerateImages() {
   generateAllMissingImages();
 }
 
-function goStep(n) {
+/* Onglets de navigation (barre du haut et barre mobile) : seuls éléments porteurs de data-step.
+ * L'étape affichée est portée par <body data-active-step> (jamais data-step : un clic n'importe où
+ * dans la page remontait jusqu'au body et relançait toute la reconstruction de l'écran). */
+const NAV_STEP_SELECTOR = '.desktop-tabs [data-step], .mobile-nav [data-step]';
+const navButtons = step => document.querySelectorAll(step ? `.desktop-tabs [data-step="${step}"], .mobile-nav [data-step="${step}"]` : NAV_STEP_SELECTOR);
+
+/** Change d'étape. Sur l'étape déjà affichée : aucun effet, sauf `force` (projet ouvert ou exemple chargé
+ *  pendant que l'étape est affichée : tout est reconstruit). */
+function goStep(n, { force = false } = {}) {
+  if (String(n) === document.body.dataset.activeStep && !force) return;
   stopAllVoice();
   state.step = n;
-  document.body.dataset.step = String(n);
+  document.body.dataset.activeStep = String(n);
   [1, 2, 3, 4].forEach(i => {
     $('stage-' + i).classList.toggle('hidden', i !== n);
-    document.querySelectorAll(`[data-step="${i}"]`).forEach(b => b.classList.toggle('active', i === n));
+    navButtons(i).forEach(b => b.classList.toggle('active', i === n));
   });
-  const hasSlides = state.slides.length > 0;
-  document.querySelectorAll('[data-step="2"],[data-step="3"],[data-step="4"]').forEach(b => { b.disabled = !hasSlides; });
+  updateTabAvailability();
   if (n === 2) renderStoryboard();
   if (n === 3) { renderStudio(true).then(() => maybeAutoGenerateImages()); }
   if (n === 4) renderCoachView();
@@ -548,7 +588,7 @@ function goStep(n) {
 /* ---------- DA Box & Storyboard ---------- */
 function updateTabAvailability() {
   const hasSlides = state.slides.length > 0;
-  document.querySelectorAll('[data-step="2"],[data-step="3"],[data-step="4"]').forEach(b => { b.disabled = !hasSlides; });
+  navButtons().forEach(b => { if (b.dataset.step !== '1') b.disabled = !hasSlides; });
 }
 
 function renderDaBox() {
@@ -589,69 +629,142 @@ onFontFallback(names => {
   setStatus(state.step === 3 ? 'stage3-status' : 'stage1-status', `Police indisponible : ${names.join(', ') || 'police du thème'}. Une police de remplacement est utilisée ; l’export vous proposera de réessayer.`, 'err');
 });
 
-/* ---------- Studio View (fast single-thumb updates + race-safe rebuild) ---------- */
-let thumbsToken = 0;
+/* ---------- Studio View : slide centrale d'abord, rail mis à jour en place et en arrière-plan ---------- */
 let studioRenderToken = 0;
 let genAbort = null;
-
-function syncThumbSelection() {
-  $('thumbs').querySelectorAll('.thumb').forEach((b, i) => b.classList.toggle('active', i === state.active));
-}
 
 /** Miniatures du rail : rendues à échelle réduite (assez pour un écran haute densité, 9 à 11 fois moins de pixels). */
 const THUMB_SCALE = 0.3;
 
-async function updateSingleThumb(idx) {
+/* Planificateur d'arrière-plan : une tâche courte par créneau libre (requestIdleCallback, sinon une par frame),
+ * jamais avant que la slide centrale soit peinte. */
+const idle = typeof requestIdleCallback === 'function'
+  ? fn => requestIdleCallback(fn, { timeout: 160 })
+  : fn => setTimeout(fn, 16);
+const thumbQueue = new Set();
+let thumbPumping = false;
+function pumpThumbs() {
+  if (thumbPumping) return;
+  thumbPumping = true;
+  idle(async () => {
+    try {
+      const it = thumbQueue.values().next();
+      if (it.done) return;
+      thumbQueue.delete(it.value);
+      await drawThumb(it.value);
+    } catch { /* miniature redessinée au prochain changement */ } finally {
+      thumbPumping = false;
+      if (thumbQueue.size) pumpThumbs();
+      else busyChanged();
+    }
+  });
+}
+
+/** Redessine une miniature dans son propre canvas (aucun encodage JPEG, aucun nœud recréé). */
+async function drawThumb(idx) {
   const btn = $('thumbs').children[idx];
-  if (!btn || !state.slides[idx]) return;
-  const tmp = document.createElement('canvas');
-  try {
-    await renderSlideToCanvas(tmp, state.slides[idx], idx, state.slides.length, { ...meta(), scale: THUMB_SCALE });
-    const img = btn.querySelector('img');
-    if (img) img.src = tmp.toDataURL('image/jpeg', 0.42);
-  } finally {
-    tmp.width = 0; tmp.height = 0;
+  const s = state.slides[idx];
+  if (!btn || !s) return;
+  const cv = btn.querySelector('canvas');
+  if (!cv) return;
+  await renderSlideToCanvas(cv, s, idx, state.slides.length, { ...meta(), scale: THUMB_SCALE });
+}
+
+/** Miniatures à redessiner en arrière-plan (toutes si `indices` est absent), la slide active en premier. */
+function queueThumbs(indices = null) {
+  const list = indices || state.slides.map((_, i) => i);
+  if (!indices) thumbQueue.clear();
+  if (list.includes(state.active)) thumbQueue.add(state.active);
+  for (const i of list) thumbQueue.add(i);
+  pumpThumbs();
+}
+
+/** Une seule miniature, après la fin du geste (frappe, curseur) : un seul rendu pour toute une salve. */
+const thumbDebounce = new Map();
+function queueThumbLater(idx, delay = 250) {
+  clearTimeout(thumbDebounce.get(idx));
+  thumbDebounce.set(idx, setTimeout(() => { thumbDebounce.delete(idx); queueThumbs([idx]); requestDirectionCardsRefresh(); }, delay));
+}
+
+/** Compatibilité : miniature d'une slide redessinée aussitôt (après une image, une forme, une retouche). */
+async function updateSingleThumb(idx) {
+  thumbQueue.delete(idx);
+  try { await drawThumb(idx); } catch { /* ignorée */ }
+}
+
+let lastSelectedThumb = -1;
+function syncThumbSelection() {
+  const kids = $('thumbs').children;
+  for (let i = 0; i < kids.length; i++) {
+    const on = i === state.active;
+    if (kids[i].classList.contains('active') !== on) kids[i].classList.toggle('active', on);
+    kids[i].setAttribute('aria-current', on ? 'true' : 'false');
+  }
+  // Miniature active visible dans le rail (sans déplacer le rail si elle l'est déjà)
+  if (state.active !== lastSelectedThumb) {
+    lastSelectedThumb = state.active;
+    const cur = kids[state.active];
+    const rail = $('thumbs');
+    if (cur && rail.clientHeight) {
+      const r = cur.getBoundingClientRect();
+      const rr = rail.getBoundingClientRect();
+      if (r.top < rr.top || r.bottom > rr.bottom || r.left < rr.left || r.right > rr.right) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
 }
 
-async function renderThumbs() {
-  const token = ++thumbsToken;
+function makeThumbButton() {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'thumb';
+  const cv = document.createElement('canvas');
+  cv.setAttribute('aria-hidden', 'true');
+  const sp = document.createElement('span');
+  sp.className = 'thumb-num';
+  // Raccourci au survol : sélectionne la slide et place le curseur dans « Ajouter sur cette slide »
+  const plus = document.createElement('span');
+  plus.className = 'thumb-add';
+  plus.dataset.icon = 'plus';
+  plus.title = 'Ajouter sur cette slide';
+  plus.setAttribute('aria-hidden', 'true');
+  btn.append(cv, sp, plus);
+  return btn;
+}
+
+/** Structure du rail alignée sur le deck : boutons ajoutés ou retirés en fin de liste seulement. */
+function syncThumbsStructure() {
   const root = $('thumbs');
-  root.innerHTML = '';
-  const tmp = document.createElement('canvas');
+  const n = state.slides.length;
   const isWide = state.format === '16:9';
-  try {
-    for (let i = 0; i < state.slides.length; i++) {
-      if (token !== thumbsToken) return;
-      await renderSlideToCanvas(tmp, state.slides[i], i, state.slides.length, { ...meta(), scale: THUMB_SCALE });
-      if (token !== thumbsToken) return;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'thumb' + (isWide ? ' wide' : '') + (i === state.active ? ' active' : '');
-      btn.onclick = e => {
-        const add = !!e.target.closest?.('.thumb-add');
-        state.active = i; hidePhotoPicker(); renderStudio(false);
-        if (add) focusAddField();
-      };
-      btn.setAttribute('aria-label', `Slide ${i + 1}`);
-      const img = document.createElement('img');
-      img.src = tmp.toDataURL('image/jpeg', 0.42);
-      const sp = document.createElement('span');
-      sp.textContent = String(i + 1);
-      // Raccourci au survol : sélectionne la slide et place le curseur dans « Ajouter sur cette slide »
-      const plus = document.createElement('span');
-      plus.className = 'thumb-add';
-      plus.dataset.icon = 'plus';
-      plus.title = 'Ajouter sur cette slide';
-      plus.setAttribute('aria-hidden', 'true');
-      btn.append(img, sp, plus);
-      root.append(btn);
-    }
-  } finally {
-    tmp.width = 0; tmp.height = 0;
-    busyChanged();
+  while (root.children.length > n) root.lastElementChild.remove();
+  while (root.children.length < n) root.append(makeThumbButton());
+  for (let i = 0; i < n; i++) {
+    const b = root.children[i];
+    if (b.classList.contains('wide') !== isWide) b.classList.toggle('wide', isWide);
+    const num = String(i + 1);
+    const sp = b.querySelector('.thumb-num');
+    if (sp && sp.textContent !== num) sp.textContent = num;
+    b.setAttribute('aria-label', `Slide ${num}`);
   }
 }
+
+/** Rail complet : structure en place puis miniatures redessinées une à une, en arrière-plan. */
+function renderThumbs() {
+  syncThumbsStructure();
+  syncThumbSelection();
+  queueThumbs();
+}
+
+// Clic sur une miniature (délégation : un seul écouteur, valable pour les boutons ajoutés ensuite)
+$('thumbs')?.addEventListener('click', e => {
+  const btn = e.target.closest?.('.thumb');
+  if (!btn || btn.parentElement !== $('thumbs')) return;
+  const i = Array.prototype.indexOf.call($('thumbs').children, btn);
+  if (i < 0 || !state.slides[i]) return;
+  const add = !!e.target.closest('.thumb-add');
+  if (i !== state.active) { state.active = i; hidePhotoPicker(); renderStudio(false); }
+  if (add) focusAddField();
+});
 
 function syncSlideEditors(s) {
   const kind = s.kind || 'photo';
@@ -666,15 +779,24 @@ function syncSlideEditors(s) {
   }
   $('list-data-wrap')?.classList.toggle('hidden', !isList);
   if (isList && $('edit-list')) {
-    $('edit-list').value = Array.isArray(s.pillars) ? s.pillars.join('\n') : '';
+    const isCycle = kind === 'cycle';
+    const lbl = $('edit-list-label');
+    if (lbl) lbl.textContent = isCycle ? 'Étapes du cycle (une par ligne)' : 'Éléments (un par ligne : titre | explication)';
+    $('edit-list').placeholder = isCycle ? 'Observer\nPlanifier\nAgir\nVérifier' : 'Étape 1 | Clarifier l’objectif\nÉtape 2 | Structurer les preuves\nÉtape 3 | Déployer simplement\nÉtape 4 | Mesurer l’impact';
+    const items = isCycle ? cycleStepsOf(s) : (Array.isArray(s.pillars) ? s.pillars : []);
+    $('edit-list').value = items.join('\n');
   }
+  $('cols-wrap')?.classList.toggle('hidden', !kindUsesCols(kind));
   $('quote-data-wrap')?.classList.toggle('hidden', !isQuote);
   if (isQuote && $('edit-quote')) {
     $('edit-quote').value = s.quote || '';
   }
 }
 
+/* ---------- Cartes des 3 directions : recalculées seulement si leur contenu change ET si elles sont visibles ---------- */
 let dirCardsToken = 0;
+let dirCardsDirty = true;
+let dirCardsVisible = false;
 
 function syncDirectionCardsState() {
   $('direction-cards')?.querySelectorAll('.direction-card').forEach((b, i) => {
@@ -682,10 +804,29 @@ function syncDirectionCardsState() {
   });
 }
 
-async function renderDirectionCards() {
+/** Empreinte d'un aperçu : tout ce que le moteur dessine (contenu, réglages, position), images par empreinte courte. */
+function previewSig(slide, idx, total, m) {
+  const sl = {};
+  for (const k of Object.keys(slide || {})) {
+    if (k === 'loading') continue;
+    const v = slide[k];
+    sl[k] = k === 'image' && typeof v === 'string' ? `${v.length}:${v.slice(0, 40)}:${v.slice(-40)}` : v;
+  }
+  const { _brandImg, brandLogo, ...rest } = m;
+  return JSON.stringify([idx, total, rest, (brandLogo || '').length, sl]);
+}
+
+/** Demande de rafraîchissement : immédiat si les cartes sont à l'écran, sinon à leur prochaine apparition. */
+function requestDirectionCardsRefresh() {
+  dirCardsDirty = true;
+  if (dirCardsVisible && state.step === 3) renderDirectionCards();
+}
+
+function renderDirectionCards() {
   const wrap = $('direction-cards-wrap');
   const box = $('direction-cards');
   if (!wrap || !box) return;
+  dirCardsDirty = false;
   const dirs = Array.isArray(state.directions) ? state.directions : [];
   if (dirs.length < 2) {
     wrap.classList.add('hidden');
@@ -699,53 +840,79 @@ async function renderDirectionCards() {
       ? `Palette du brief (${state.customPalette.bg} · ${state.customPalette.ink} · ${state.customPalette.accent})`
       : `Palette partagée · ${THEMES[state.themeId]?.label || state.themeId}`;
   }
-
   const token = ++dirCardsToken;
   const isWide = state.format === '16:9';
-  box.innerHTML = dirs.map((d, idx) => `
-    <button type="button" class="direction-card" data-dir="${idx}" aria-pressed="${idx === state.activeDirection}">
-      <strong>${escapeHtml(d.label || `Direction ${idx + 1}`)}</strong>
-      <small>${escapeHtml(d.desc || '')}</small>
-      <div class="direction-thumbs" data-dir-thumbs="${idx}"></div>
-    </button>
-  `).join('');
-
-  const tmp = document.createElement('canvas');
-  try {
-    for (let di = 0; di < dirs.length; di++) {
-      if (token !== dirCardsToken) return;
-      const d = dirs[di];
-      const dSlides = Array.isArray(d.slides) ? d.slides : [];
-      // Aperçu : la première page puis des pages à image de CETTE direction (ses propres visuels)
-      const imgIdx = dSlides.map((sl, i) => i).filter(i => i > 0 && !NON_IMAGE_KINDS.includes(dSlides[i]?.kind));
-      const sampleIndices = [0, ...imgIdx, Math.min(2, Math.max(0, dSlides.length - 1)), Math.max(0, dSlides.length - 1)]
-        .filter((v, i, a) => a.indexOf(v) === i)
-        .slice(0, 3);
-      const dMeta = {
-        ...meta(dSlides),
-        fontStyle: d.fontStyle || state.fontStyle,
-        visualStyle: d.visualStyle || state.visualStyle,
-        titleAlign: d.titleAlign || state.titleAlign,
-        scale: 0.22
-      };
-      const holder = box.querySelector(`[data-dir-thumbs="${di}"]`);
-      if (!holder) continue;
-      for (const si of sampleIndices) {
-        if (token !== dirCardsToken) return;
-        const slide = dSlides[si];
-        if (!slide) continue;
-        await renderSlideToCanvas(tmp, slide, si, dSlides.length, dMeta);
-        if (token !== dirCardsToken) return;
-        const img = document.createElement('img');
-        img.className = 'direction-thumb' + (isWide ? ' wide' : '');
-        img.alt = `${d.shortLabel || 'Direction'} — Page ${si + 1}`;
-        img.src = tmp.toDataURL('image/jpeg', 0.45);
-        holder.appendChild(img);
-      }
-    }
-  } finally {
-    tmp.width = 0; tmp.height = 0;
+  // Structure créée une fois (nombre de directions inchangé : textes mis à jour en place)
+  if (box.children.length !== dirs.length) {
+    box.innerHTML = dirs.map((d, idx) => `
+      <button type="button" class="direction-card" data-dir="${idx}" aria-pressed="${idx === state.activeDirection}">
+        <strong></strong>
+        <small></small>
+        <div class="direction-thumbs" data-dir-thumbs="${idx}"></div>
+      </button>
+    `).join('');
   }
+  const jobs = [];
+  dirs.forEach((d, di) => {
+    const card = box.children[di];
+    const label = d.label || `Direction ${di + 1}`;
+    if (card.querySelector('strong').textContent !== label) card.querySelector('strong').textContent = label;
+    if (card.querySelector('small').textContent !== (d.desc || '')) card.querySelector('small').textContent = d.desc || '';
+    card.setAttribute('aria-pressed', String(di === state.activeDirection));
+    const dSlides = Array.isArray(d.slides) ? d.slides : [];
+    // Aperçu : la première page puis des pages à image de CETTE direction (ses propres visuels)
+    const imgIdx = dSlides.map((sl, i) => i).filter(i => i > 0 && !NON_IMAGE_KINDS.includes(dSlides[i]?.kind));
+    const sampleIndices = [0, ...imgIdx, Math.min(2, Math.max(0, dSlides.length - 1)), Math.max(0, dSlides.length - 1)]
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .slice(0, 3)
+      .filter(si => dSlides[si]);
+    const dMeta = {
+      ...meta(dSlides),
+      fontStyle: d.fontStyle || state.fontStyle,
+      visualStyle: d.visualStyle || state.visualStyle,
+      titleAlign: d.titleAlign || state.titleAlign,
+      scale: 0.22
+    };
+    const holder = card.querySelector('.direction-thumbs');
+    while (holder.children.length > sampleIndices.length) holder.lastElementChild.remove();
+    sampleIndices.forEach((si, k) => {
+      let cv = holder.children[k];
+      if (!cv) {
+        cv = document.createElement('canvas');
+        cv.setAttribute('role', 'img');
+        holder.append(cv);
+      }
+      cv.className = 'direction-thumb' + (isWide ? ' wide' : '');
+      cv.setAttribute('aria-label', `${d.shortLabel || 'Direction'} — Page ${si + 1}`);
+      const sig = previewSig(dSlides[si], si, dSlides.length, dMeta);
+      if (cv.__sig !== sig) jobs.push({ cv, slide: dSlides[si], si, total: dSlides.length, dMeta, sig });
+    });
+  });
+  // Aperçus modifiés seulement, un par créneau libre
+  const next = () => {
+    if (token !== dirCardsToken || !jobs.length) return;
+    idle(async () => {
+      if (token !== dirCardsToken) return;
+      const j = jobs.shift();
+      try {
+        if (await renderSlideToCanvas(j.cv, j.slide, j.si, j.total, j.dMeta) !== false) j.cv.__sig = j.sig;
+      } catch { /* aperçu redessiné au prochain changement */ }
+      next();
+    });
+  };
+  next();
+}
+
+// Cartes visibles (onglet Direction ouvert et panneau à l'écran) : rafraîchies seulement à ce moment-là
+if (typeof IntersectionObserver === 'function' && $('sec-direction')) {
+  new IntersectionObserver(entries => {
+    for (const e of entries) {
+      dirCardsVisible = e.isIntersecting;
+      if (dirCardsVisible && dirCardsDirty && state.step === 3) renderDirectionCards();
+    }
+  }).observe($('sec-direction'));
+} else {
+  dirCardsVisible = true;
 }
 
 async function switchDirection(idx) {
@@ -774,7 +941,7 @@ async function switchDirection(idx) {
   syncDirectionCardsState();
   syncVStylePills();
   syncDesignPills();
-  saveLocal(true);
+  saveLocal();
   await renderStudio(true);
   setStatus('stage3-status', `${d.label} appliquée sur tout le deck (avec ses propres images).`, 'ok');
   if (state.step === 3) maybeAutoGenerateImages();
@@ -814,17 +981,83 @@ async function renderStudio(rebuildThumbs = false) {
   renderConceptCards(s);
   renderMissingBox(s);
 
-  await renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, meta());
+  // Rail : structure et sélection mises à jour en place, avant même le dessin (retour visuel immédiat)
+  if (rebuildThumbs || $('thumbs').children.length !== state.slides.length) railRefreshPending = true;
+  syncThumbsStructure();
+  syncThumbSelection();
+  syncDirectionCardsState();
+
+  // 1. La slide centrale d'abord, à la résolution de l'écran (peinte dès la frame suivante)…
+  // Largeur affichée mesurée ici (le cadre vient peut-être de changer de format)
+  slideCssWidth = $('slide-canvas').clientWidth || slideCssWidth;
+  const ls = liveScale();
+  const progressive = ls < 0.85;
+  await renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, progressive ? { ...meta(), scale: ls } : meta());
   if (tok !== studioRenderToken) return;
-  if (rebuildThumbs || $('thumbs').children.length !== state.slides.length) {
-    renderThumbs();
-    renderDirectionCards();
-  } else {
-    syncThumbSelection();
-    syncDirectionCardsState();
+  // … puis en pleine définition dès que l'interface est calme (aucun travail pendant une navigation rapide)
+  clearTimeout(fullDefTimer);
+  if (progressive) {
+    fullDefTimer = setTimeout(() => {
+      if (tok !== studioRenderToken || state.active !== activeIdx || state.slides[activeIdx] !== s || state.step !== 3) return;
+      renderSlideToCanvas($('slide-canvas'), s, activeIdx, state.slides.length, meta());
+    }, 120);
+  }
+  if (lastPainted.idx !== -1 && (lastPainted.idx !== activeIdx || lastPainted.slides !== state.slides)) frameTransition();
+  lastPainted.idx = activeIdx;
+  lastPainted.slides = state.slides;
+  // 2. … puis, en arrière-plan, les miniatures et les aperçus des directions
+  if (railRefreshPending) {
+    railRefreshPending = false;
+    queueThumbs();
+    requestDirectionCardsRefresh();
   }
   renderGallery();
   busyChanged();
+}
+
+let railRefreshPending = false;
+let fullDefTimer = 0;
+const lastPainted = { idx: -1, slides: null };
+const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+/** Micro-transition sobre (fondu de 110 ms) au changement de slide ou de direction ; aucune si l'utilisateur réduit les animations. */
+function frameTransition() {
+  if (reducedMotion?.matches) return;
+  const cv = $('slide-canvas');
+  if (!cv?.animate) return;
+  cv.getAnimations?.().forEach(a => a.cancel());
+  cv.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 110, easing: 'cubic-bezier(.2,.7,.2,1)' });
+}
+
+/* Gestes continus (frappe, curseur, recadrage) : la slide centrale est dessinée à sa résolution d'affichage
+ * (pixels écran × densité, au moins 30 %) à chaque frame, puis en pleine définition 250 ms après la fin du geste.
+ * Moins de pixels à rastériser par frame ; le rendu définitif (et tout ce qui le lit) reste identique. */
+let slideCssWidth = 0;
+if (typeof ResizeObserver === 'function' && $('slide-canvas')) {
+  new ResizeObserver(entries => { for (const e of entries) slideCssWidth = e.contentRect.width; }).observe($('slide-canvas'));
+}
+function liveScale() {
+  const W = state.format === '16:9' ? 1600 : 1080;
+  const px = Math.ceil((slideCssWidth || W) * (window.devicePixelRatio || 1));
+  return Math.min(1, Math.max(0.3, px / W));
+}
+let liveRaf = 0;
+let livePaintTimer = 0;
+/** Slide active redessinée à la prochaine frame (aperçu en direct), définition pleine après la fin du geste. */
+function paintSlideLive() {
+  const idx = state.active;
+  const slide = state.slides[idx];
+  if (!slide || state.step !== 3) return;
+  cancelAnimationFrame(liveRaf);
+  liveRaf = requestAnimationFrame(() => {
+    if (state.slides[idx] !== slide || state.active !== idx) return;
+    renderSlideToCanvas($('slide-canvas'), slide, idx, state.slides.length, { ...meta(), scale: liveScale() });
+  });
+  clearTimeout(livePaintTimer);
+  livePaintTimer = setTimeout(() => {
+    cancelAnimationFrame(liveRaf);
+    if (state.slides[idx] !== slide || state.active !== idx || state.step !== 3) return;
+    renderSlideToCanvas($('slide-canvas'), slide, idx, state.slides.length, meta());
+  }, 250);
 }
 
 function setProjectSwitchLocked(locked) {
@@ -898,7 +1131,7 @@ let bgStopRequested = false;
 let dirCardsTimer = 0;
 function scheduleDirectionCardsRefresh() {
   clearTimeout(dirCardsTimer);
-  dirCardsTimer = setTimeout(() => { if (state.step === 3) renderDirectionCards(); }, 500);
+  dirCardsTimer = setTimeout(() => { if (state.step === 3) requestDirectionCardsRefresh(); }, 500);
 }
 
 // Une seule génération au premier plan à la fois (le clic « Générer » et le lancement automatique
@@ -1175,7 +1408,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
     if (nRejected) setStatus('stage3-status', `${done} slides traitées (${detail}). ${nRejected} image${nRejected > 1 ? 's' : ''} IA rejetée${nRejected > 1 ? 's' : ''} par le vérificateur : visuel génératif à la place.`, 'err');
     else setStatus('stage3-status', `${done} slides traitées (${detail}) ! Votre support est prêt à exporter.`, 'ok');
     updateNoKeyBanner();
-    renderDirectionCards();
+    requestDirectionCardsRefresh();
     speak('Vos visuels sont prêts. Vous pouvez exporter en PDF ou répéter avec le Coach vocal.', state.voiceReadout);
   }
   // Les autres directions préparent leurs propres images (clé Pexels ou IA), sans bloquer l'interface
@@ -1221,7 +1454,7 @@ function loadDemo() {
   armAutoImages(true);
   saveLocal(true);
   renderDaBox();
-  goStep(3);
+  goStep(3, { force: true });
   setStatus('stage3-status', 'Exemple chargé (7 pages · 3 directions) !', 'ok');
 }
 
@@ -1273,7 +1506,7 @@ $('pages-select').addEventListener('change', async e => {
 $('idea-input').addEventListener('input', e => { state.idea = e.target.value; saveLocal(); updateNewProjectButtons(); });
 $('author-input').addEventListener('input', e => { state.author = e.target.value.trim(); saveLocal(); });
 
-document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
+navButtons().forEach(b => b.addEventListener('click', () => goStep(Number(b.dataset.step))));
 $('btn-voice-out').addEventListener('click', () => { state.voiceReadout = !state.voiceReadout; if (!state.voiceReadout) stopSpeaking(); updateVoiceToggle(); saveLocal(); });
 
 $('btn-source-toggle')?.addEventListener('click', async () => {
@@ -1634,7 +1867,7 @@ $('theme-pills').addEventListener('click', async e => {
   state.themeId = b.dataset.theme;
   state.customPalette = null;
   syncThemePills();
-  saveLocal(true);
+  saveLocal();
   await renderStudio(true);
   setStatus('stage3-status', `Palette appliquée : ${THEMES[state.themeId].label}.`, 'ok');
 });
@@ -1645,7 +1878,7 @@ $('vstyle-pills').addEventListener('click', async e => {
   if (!b || !VISUAL_STYLES.some(v => v.id === b.dataset.vstyle)) return;
   state.visualStyle = b.dataset.vstyle;
   syncVStylePills();
-  saveLocal(true);
+  saveLocal();
   await renderStudio(true);
   const lbl = VISUAL_STYLES.find(v => v.id === state.visualStyle)?.label || state.visualStyle;
   setStatus('stage3-status', `Habillage graphique : ${lbl}.`, 'ok');
@@ -1657,7 +1890,7 @@ function bindDesignGroup(id, attr, prop) {
     if (!b || !b.dataset[attr]) return;
     state[prop] = b.dataset[attr];
     syncDesignPills();
-    saveLocal(true);
+    saveLocal();
     await renderStudio(true);
   });
 }
@@ -1675,19 +1908,28 @@ $('preset-pills').addEventListener('click', e => {
   saveLocal();
 });
 
-// 1-click visual shape / layout switcher
-$('shape-pills').addEventListener('click', async e => {
+// 1-click visual shape / layout switcher (barre compacte en haut de l'onglet Texte + les 16 formes)
+async function onShapePick(e) {
   const b = e.target.closest('.shape-pill');
   const s = state.slides[state.active];
-  if (!b || !s || !VALID_KINDS.has(b.dataset.kind)) return;
+  if (!b || !s || !VALID_KINDS.has(b.dataset.kind) || s.kind === b.dataset.kind) return;
   s.kind = b.dataset.kind;
   updateKindBadge(s.kind);
   syncShapePills(s.kind);
   syncSlideEditors(s);
   renderMissingBox(s);
+  syncAddScope(state.active, s.kind);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
-  updateSingleThumb(state.active);
+  queueThumbs([state.active]);
   saveLocal();
+}
+$('shape-pills').addEventListener('click', onShapePick);
+$('shape-quick')?.addEventListener('click', onShapePick);
+$('btn-shape-more')?.addEventListener('click', () => {
+  const d = $('expert-shapes');
+  if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ block: 'nearest' });
 });
 
 // 3 Complete Deck Directions (1 clic bascule tout le deck, Critère 25)
@@ -1715,7 +1957,7 @@ $('universe-cards')?.addEventListener('click', async e => {
   syncThemePills();
   syncVStylePills();
   syncDesignPills();
-  saveLocal(true);
+  saveLocal();
   await renderStudio(true);
   setStatus('stage3-status', `Univers « ${u.label} » appliqué sur tout le support !`, 'ok');
 });
@@ -1732,9 +1974,9 @@ $('concept-cards')?.addEventListener('click', async e => {
   s.kind = familyToKind(c.family, s);
   s.why = c.why || s.why;
   if (c.imagePrompt && !s.imageMeta?.chosenBy) s.imagePrompt = c.imagePrompt;
-  saveLocal(true);
+  saveLocal();
   await renderStudio(false);
-  await updateSingleThumb(state.active);
+  queueThumbs([state.active]);
   setStatus('stage3-status', `Proposition ${c.id || idx + 1} (${c.approach}) appliquée.`, 'ok');
 });
 
@@ -1749,7 +1991,7 @@ function updateFocalFromEvent(ev) {
   const fx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
   const fy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
   s.layout = { ...(s.layout || {}), focal: { fx, fy }, chosenBy: 'user' };
-  renderSlideToCanvas(cv, s, state.active, state.slides.length, meta());
+  paintSlideLive();
 }
 $('slide-canvas')?.addEventListener('pointerdown', ev => {
   const s = state.slides[state.active];
@@ -1758,7 +2000,7 @@ $('slide-canvas')?.addEventListener('pointerdown', ev => {
   updateFocalFromEvent(ev);
 });
 window.addEventListener('pointermove', ev => { if (focalDragging) updateFocalFromEvent(ev); });
-window.addEventListener('pointerup', () => { if (focalDragging) { focalDragging = false; saveLocal(); } });
+window.addEventListener('pointerup', () => { if (focalDragging) { focalDragging = false; queueThumbLater(state.active, 250); saveLocal(); } });
 
 // Per-slide missing-element 1-click actions
 $('missing-actions')?.addEventListener('click', async e => {
@@ -1777,7 +2019,8 @@ $('missing-actions')?.addEventListener('click', async e => {
     }
     $('ov-query').value = (s.title || state.theme || 'modern workspace').replace(/\n/g, ' ').slice(0, 60);
     runOpenverseSearch(true);
-    $('ov-query').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showInspTab('sec-image');
+    $('ov-query').scrollIntoView({ block: 'nearest' });
     return;
   }
   if (act === 'to-radar' || act === 'to-bar') {
@@ -1808,11 +2051,10 @@ $('missing-actions')?.addEventListener('click', async e => {
   if (Object.keys(contentPatch).length) syncTextToDirections(state.active, contentPatch, beforeContent.title);
   renderMissingBox(s);
   await renderSlideToCanvas($('slide-canvas'), s, state.active, state.slides.length, meta());
-  updateSingleThumb(state.active);
-  saveLocal(true);
+  queueThumbs([state.active]);
+  saveLocal();
 });
 
-let editRaf = 0;
 ['edit-title', 'edit-caption', 'edit-left', 'edit-right', 'edit-prompt', 'edit-chart', 'edit-list', 'edit-quote'].forEach(id => {
   $(id)?.addEventListener('input', () => {
     const s = state.slides[state.active]; if (!s) return;
@@ -1825,7 +2067,12 @@ let editRaf = 0;
     s.imagePrompt = $('edit-prompt').value;
     if (CHART_KINDS.includes(s.kind) && $('edit-chart')) s.chartData = $('edit-chart').value;
     if (LIST_KINDS.includes(s.kind) && $('edit-list')) {
-      s.pillars = $('edit-list').value.split('\n').map(x => x.trim()).filter(Boolean);
+      const lines = $('edit-list').value.split('\n').map(x => x.trim()).filter(Boolean);
+      // Cycle : ses étapes (lues en premier par le moteur) ; champ vidé → étapes de l'analyse ou des éléments
+      if (s.kind === 'cycle') {
+        if (lines.join('\n') !== cycleStepsOf(s).join('\n')) { if (lines.length) s.cycleSteps = lines; else delete s.cycleSteps; }
+      }
+      else s.pillars = lines;
     }
     if (QUOTE_KINDS.includes(s.kind) && $('edit-quote')) {
       s.quote = $('edit-quote').value;
@@ -1835,15 +2082,9 @@ let editRaf = 0;
     const patch = contentDiff(before, s);
     if (Object.keys(patch).length) syncTextToDirections(state.active, patch, prevTitle);
     renderMissingBox(s);
-    cancelAnimationFrame(editRaf);
-    const targetIdx = state.active;
-    const targetSlide = s;
-    editRaf = requestAnimationFrame(async () => {
-      if (state.active === targetIdx && state.slides[targetIdx] === targetSlide) {
-        await renderSlideToCanvas($('slide-canvas'), targetSlide, targetIdx, state.slides.length, meta());
-      }
-      updateSingleThumb(targetIdx);
-    });
+    // Slide centrale redessinée à la frame suivante ; miniature et sauvegarde après la fin de la frappe
+    paintSlideLive();
+    queueThumbLater(state.active, 250);
     saveLocal();
   });
 });
@@ -2295,7 +2536,7 @@ $('file-json').addEventListener('change', e => {
       syncControlsFromState();
       renderDaBox();
       saveLocal(true);
-      goStep(3);
+      goStep(3, { force: true });
       // Images du fichier refusées au contrôle d'en-tête (dimensions ou format) : signalées, jamais décodées
       const isImg = v => typeof v === 'string' && /^data:image\//i.test(v);
       const rawList = [...(d.slides || []), ...(Array.isArray(d.directions) ? d.directions.flatMap(x => (Array.isArray(x?.slides) ? x.slides : [])) : [])].map(x => x?.image).concat([d.brandLogo]).filter(isImg);
@@ -2958,6 +3199,15 @@ async function resetProject() {
     await stopBackgroundImages();
     if (fgRunning) { try { await fgRunning; } catch { /* arrêt */ } }
     clearTimeout(saveTimer);
+    saveTimer = null;
+    pendingSave = null;
+    // Rendus d'arrière-plan en attente (miniatures, aperçus des directions)
+    thumbQueue.clear();
+    thumbDebounce.forEach(t => clearTimeout(t));
+    thumbDebounce.clear();
+    dirCardsToken++;
+    lastPainted.idx = -1; lastPainted.slides = null;
+    lastSelectedThumb = -1;
     // Aperçus d'animation et dialogues ouverts
     revokeAnimPreview();
     ['post-dialog', 'anim-dialog'].forEach(id => { if ($(id)?.open) $(id).close(); });
@@ -3222,33 +3472,48 @@ function syncBusyUI() {
 
 $('stage3-status')?.addEventListener('click', () => $('stage3-status').classList.add('hidden'));
 
-// Panneau d'outils : onglets = ancres vers les sections, onglet actif suivant le défilement.
-(() => {
+// Panneau d'outils : vrais onglets. Seule la section active est affichée (bascule immédiate, sans défilement) ;
+// chaque onglet retrouve sa position de défilement.
+const inspScrollMemo = {};
+function showInspTab(id) {
   const tabs = $('insp-tabs');
   const scroller = $('insp-scroll');
-  if (!tabs || !scroller) return;
-  const setActive = id => tabs.querySelectorAll('.insp-tab').forEach(t => {
+  if (!tabs || !$(id)) return;
+  const cur = tabs.querySelector('.insp-tab.active')?.dataset.target;
+  if (cur === id) return;
+  if (cur && scroller) inspScrollMemo[cur] = scroller.scrollTop;
+  tabs.querySelectorAll('.insp-tab').forEach(t => {
     const on = t.dataset.target === id;
     t.classList.toggle('active', on);
     t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
   });
+  scroller?.querySelectorAll('.insp-sec').forEach(sec => sec.classList.toggle('is-active', sec.id === id));
+  if (scroller) scroller.scrollTop = inspScrollMemo[id] || 0;
+}
+(() => {
+  const tabs = $('insp-tabs');
+  if (!tabs) return;
+  tabs.querySelectorAll('.insp-tab').forEach(t => { t.tabIndex = t.classList.contains('active') ? 0 : -1; });
   tabs.addEventListener('click', e => {
     const t = e.target.closest('.insp-tab');
-    const sec = t && $(t.dataset.target);
-    if (!sec) return;
-    setActive(t.dataset.target);
-    scroller.scrollTo({ top: sec.offsetTop - scroller.offsetTop, behavior: 'smooth' });
+    if (t) showInspTab(t.dataset.target);
   });
-  let raf = 0;
-  scroller.addEventListener('scroll', () => {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => {
-      const secs = [...scroller.querySelectorAll('.insp-sec')];
-      const y = scroller.scrollTop + 40;
-      let cur = secs[0]?.id;
-      for (const sec of secs) if (sec.offsetTop - scroller.offsetTop <= y) cur = sec.id;
-      if (cur) setActive(cur);
-    });
+  // Clavier (motif ARIA des onglets) : flèches gauche / droite, Début, Fin
+  tabs.addEventListener('keydown', e => {
+    const list = [...tabs.querySelectorAll('.insp-tab')];
+    const i = list.indexOf(document.activeElement);
+    if (i < 0) return;
+    let j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % list.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + list.length) % list.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = list.length - 1;
+    if (j < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    list[j].focus();
+    showInspTab(list[j].dataset.target);
   });
 })();
 
@@ -3345,7 +3610,7 @@ async function applyFontSettings(patch, label = '') {
   const tok = ++fontApplyToken;
   try { await ensureFontsLoaded(next); } catch { /* polices de repli */ }
   if (tok !== fontApplyToken) return;
-  saveLocal(true);
+  saveLocal();
   if (state.slides.length) await renderStudio(true);
   if (label) setStatus('stage3-status', label, 'ok');
 }
@@ -3356,13 +3621,40 @@ $('font-pair-grid')?.addEventListener('click', e => {
   const p = getFontPair(b.dataset.pair);
   applyFontSettings({ id: p.id }, `Police « ${p.label} » appliquée (${p.note}) sur tout le support.`);
 });
-let scaleTimer = 0;
-$('font-title-scale')?.addEventListener('input', e => {
+
+/* Curseur « taille des titres » : la slide suit le curseur à chaque frame ; miniatures, aperçus et
+ * sauvegarde une seule fois, 250 ms après la fin du geste. */
+let scaleGestureTimer = 0;
+function onTitleScaleInput(e) {
   const v = Number(e.target.value) / 100;
   if ($('font-title-scale-val')) $('font-title-scale-val').textContent = `${Math.round(v * 100)} %`;
-  clearTimeout(scaleTimer);
-  scaleTimer = setTimeout(() => applyFontSettings({ titleScale: v }), 120);
-});
+  state.fontPair = normalizeFontSettings({ ...normalizeFontSettings(state.fontPair), titleScale: v });
+  fontApplyToken++;
+  if (state.step === 3 && state.slides.length) paintSlideLive();
+  clearTimeout(scaleGestureTimer);
+  scaleGestureTimer = setTimeout(() => {
+    saveLocal();
+    if (state.step === 3 && state.slides.length) { queueThumbs(); requestDirectionCardsRefresh(); }
+  }, 250);
+}
+$('font-title-scale')?.addEventListener('input', onTitleScaleInput);
+$('font-title-scale')?.addEventListener('change', onTitleScaleInput);
+
+// Paires de polices préchargées (graisse par défaut) dès que l'onglet Univers est ouvert : un clic sur une carte
+// peint la slide à la frame suivante, sans attendre le téléchargement des fichiers.
+let fontPreloadStarted = false;
+function preloadFontPairs() {
+  if (fontPreloadStarted) return;
+  fontPreloadStarted = true;
+  const ids = FONT_PAIRS.map(p => p.id);
+  const step = () => {
+    const id = ids.shift();
+    if (!id) return;
+    idle(() => { ensureFontsLoaded({ id }).catch(() => {}).finally(step); });
+  };
+  step();
+}
+$('insp-tabs')?.addEventListener('click', e => { if (e.target.closest('.insp-tab[data-target="sec-univers"]')) preloadFontPairs(); });
 $('font-weight-pills')?.addEventListener('click', e => {
   const b = e.target.closest('.shape-pill');
   if (!b || b.disabled) return;

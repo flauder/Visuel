@@ -1923,6 +1923,13 @@ function drawBgTexture(ctx, W, H, T, textureId) {
 }
 
 const canvasRenderTokens = new WeakMap();
+
+/** Remise à zéro d'un contexte 2D sans réallouer le tampon (Chrome 99+, Firefox 113+, Safari 17.4+).
+ *  Sans ctx.reset() : réaffectation de la largeur, qui efface et remet l'état à zéro (comportement d'origine). */
+function resetContext(ctx, w, h) {
+  if (typeof ctx?.reset === 'function') { ctx.reset(); return; }
+  if (ctx?.canvas) ctx.canvas.width = w;
+}
 const NON_IMAGE_RENDER_KINDS = new Set(['infographic', 'cycle', 'pillars', 'timeline', 'split', 'quote', 'radar', 'bar', 'line', 'donut', 'typo']);
 
 function drawHeaderBar(ctx, slide, meta, T, styleId, W, M, index, total, overPhoto = false) {
@@ -2432,9 +2439,19 @@ export async function renderSlideToCanvas(canvas, slideIn, index, total, meta = 
     }
     if (canvasRenderTokens.get(canvas) !== myToken) return false;
   }
-  canvas.width = Math.round(W * scale);
-  canvas.height = Math.round(H * scale);
-  const ctx = canvas.getContext('2d');
+  // Le tampon n'est réalloué que si ses dimensions changent (format, échelle) : sinon le contexte est
+  // remis à zéro (état, transformation, pixels) sans réallocation ni nouvelle mise en page du cadre.
+  const rw = Math.round(W * scale);
+  const rh = Math.round(H * scale);
+  let ctx;
+  if (canvas.width !== rw || canvas.height !== rh) {
+    canvas.width = rw;
+    canvas.height = rh;
+    ctx = canvas.getContext('2d');
+  } else {
+    ctx = canvas.getContext('2d');
+    resetContext(ctx, rw, rh);
+  }
   if (scale !== 1) ctx.scale(scale, scale);
   // Rendu synchrone à partir d'ici : la paire et la taille des titres ne peuvent plus changer en cours
   applyFontsToContext(ctx, fontSettings);

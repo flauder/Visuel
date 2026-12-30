@@ -138,8 +138,8 @@ kbd{display:inline-block;min-width:18px;padding:1px 5px;margin:0 1px;border:1px 
 
 /* ---------- Mise en page générale ---------- */
 .wrap{max-width:1360px;margin:0 auto;padding:40px 40px 72px}
-body[data-step="3"] .wrap{max-width:none;padding:0}
-body[data-step="4"] .wrap{max-width:none;padding:0}
+body[data-active-step="3"] .wrap{max-width:none;padding:0}
+body[data-active-step="4"] .wrap{max-width:none;padding:0}
 .eyebrow{font-size:10.5px;font-weight:500;letter-spacing:.28em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
 .field-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;font-weight:500;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 9px}
 .p-muted{margin:0;font-size:13.5px;line-height:1.6;color:var(--muted)}
@@ -305,11 +305,11 @@ body.is-exporting .btn-export{animation:breath 1.2s ease-in-out infinite}
 .thumbs{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:4px 16px 20px 40px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .thumb{position:relative;flex:none;width:100%;aspect-ratio:4/5;padding:0;border:1px solid var(--line);background:var(--panel);overflow:visible;transition:border-color .2s var(--ease),transform .2s var(--ease)}
 .thumb.wide{aspect-ratio:16/9}
-.thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:.9;transition:opacity .2s}
+.thumb img,.thumb canvas{width:100%;height:100%;object-fit:cover;display:block;opacity:.9;transition:opacity .2s}
 .thumb:hover{border-color:var(--line-2)}
-.thumb:hover img{opacity:1}
+.thumb:hover img,.thumb:hover canvas{opacity:1}
 .thumb.active{border-color:var(--sel);box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--sel)}
-.thumb.active img{opacity:1}
+.thumb.active img,.thumb.active canvas{opacity:1}
 .thumb span{position:absolute;top:0;left:-26px;width:20px;text-align:right;font-size:10.5px;font-weight:500;letter-spacing:.06em;color:var(--muted)}
 .thumb.active span{color:var(--accent)}
 .thumb.is-loading::after,.canvas-frame.is-loading .frame-loading{display:flex}
@@ -346,14 +346,16 @@ body.is-exporting .btn-export{animation:breath 1.2s ease-in-out infinite}
 .command-foot .ov-msg{color:var(--soft)}
 .kbd-hint{margin:0 0 0 auto;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .err-text{color:var(--err)!important}
-#stage3-status{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:5;max-width:min(640px,80%);box-shadow:var(--pop-shadow);animation:fade-up .35s var(--ease) both}
+/* Message du Studio : dans le pied de scène, à côté de la navigation, jamais sur la slide (hauteur fixe : la slide ne bouge pas) */
+#stage3-status{flex:0 1 auto;max-width:min(560px,62%);max-height:38px;padding:3px 12px;font-size:11.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:default;animation:fade-in .2s var(--ease) both}
+#stage3-status.hidden{display:none}
+.stage-foot:has(#stage3-status:not(.hidden)) .why-box{display:none}
 
 .gen-progress{position:absolute;left:0;right:0;top:0;z-index:6;padding:12px 24px 0;background:linear-gradient(var(--gen-from),transparent)}
 .gen-progress-row{display:flex;align-items:center;gap:12px}
 .gen-progress .progress-title{flex:1;font-weight:400;color:var(--soft);font-size:12px;letter-spacing:.02em}
 .gen-pulse{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:blink 1.2s ease-in-out infinite}
 .gen-progress .progress-bar{margin-top:10px}
-body.is-generating #stage3-status{top:64px}
 body.is-generating .stage-canvas{padding-top:58px}
 .stage-canvas{transition:padding .3s var(--ease)}
 
@@ -365,9 +367,11 @@ body.is-generating .stage-canvas{padding-top:58px}
 .insp-tab:hover{color:var(--ink)}
 .insp-tab.active{color:var(--ink)}
 .insp-tab.active::after{content:'';position:absolute;left:14px;right:14px;bottom:-1px;height:1px;background:var(--tab-line)}
-.insp-scroll{flex:1;min-height:0;overflow-y:auto;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.insp-scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .insp-sec{padding:22px 22px 26px;border-bottom:1px solid var(--line)}
-.insp-sec:last-child{min-height:100%}
+/* Vrais onglets : seule la section active est affichée */
+.insp-sec:not(.is-active){display:none}
+.insp-sec.is-active{border-bottom:0}
 .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:16px}
 .sec-head h3{margin:0;font-family:var(--serif);font-weight:400;font-size:24px;line-height:1.1;color:var(--ink)}
 .sec-sub{font-size:10.5px;color:var(--muted);text-align:right}
@@ -889,3 +893,47 @@ html[data-ui="dark"] .src-check input{accent-color:var(--accent)}
 [data-icon="file-plus"]{--ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M15%202H6a2%202%200%200%200-2%202v16a2%202%200%200%200%202%202h12a2%202%200%200%200%202-2V7Z%27%2F%3E%3Cpath%20d%3D%27M14%202v4a2%202%200%200%200%202%202h4%27%2F%3E%3Cpath%20d%3D%27M9%2015h6%27%2F%3E%3Cpath%20d%3D%27M12%2018v-6%27%2F%3E%3C%2Fsvg%3E")}
 .app-toast{position:fixed;left:0;right:0;margin:0 auto;width:fit-content;top:76px;z-index:60;max-width:min(560px,90vw);padding:11px 16px;background:var(--ink);color:var(--bg);font-size:12.5px;line-height:1.5;box-shadow:var(--pop-shadow);animation:fade-up .35s var(--ease) both}
 html[data-ui="dark"] .app-toast{background:var(--raised);color:var(--ink);border-left:2px solid var(--accent)}
+
+/* =================== Fluidité (temps 1) =================== */
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+/* Pied de scène à hauteur fixe : le message du Studio ou l'explication s'y affichent sans redimensionner la slide */
+@media(min-width:881px){
+  .stage-foot{height:56px;min-height:56px;padding-top:6px;padding-bottom:10px;overflow:hidden}
+  .why-box{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .why-box:empty{display:none}
+}
+#stage3-status,#stage3-status:not(.err){padding:4px 14px;max-height:40px}
+/* Sélecteur compact des formes principales, en tête de l'onglet Texte (les 16 formes restent dans le dépliant) */
+.shape-quick{display:flex;flex-wrap:wrap;gap:4px;margin:-6px 0 18px}
+.shape-quick .shape-pill{height:26px;padding:0 9px;font-size:11px}
+.shape-more{height:26px;padding:0 6px;border:0;background:transparent;color:var(--muted);font-size:11px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-2)}
+.shape-more:hover{color:var(--ink);text-decoration-color:var(--ink)}
+/* Aperçus des directions dessinés dans des canvas */
+canvas.direction-thumb{height:auto}
+/* Brief sur un écran de portable (hauteur ≤ 960 px) : le bouton « Analyser » reste visible sans défiler */
+@media(min-width:881px) and (max-height:960px){
+  .wrap{padding-top:30px}
+  .stage-brief .eyebrow{margin-bottom:10px}
+  .hero-title{font-size:clamp(40px,4.1vw,60px);line-height:.98;margin-bottom:14px}
+  .hero-title em::after{content:'\A';white-space:pre}
+  .hero-lead{max-width:72ch}
+  .hero-lead{font-size:15px;line-height:1.55;margin-bottom:18px}
+  textarea.idea{min-height:112px;padding:14px 20px}
+  .sources{margin-top:12px}
+  .dropzone{padding:9px 14px 9px 16px}
+  .drop-text strong{font-size:18px}
+  .sources-note{margin-top:6px}
+  .examples{margin-top:10px}
+  .cta-row{margin-top:16px}
+  .brief-side{padding-top:0}
+}
+/* Fenêtre de navigateur sur un portable 1440 × 900 (zone utile ≈ 1440 × 790) : un cran plus compact */
+@media(min-width:881px) and (max-height:820px){
+  .wrap{padding-top:22px}
+  .hero-title{font-size:clamp(36px,3.5vw,52px);margin-bottom:10px}
+  .hero-lead{font-size:14.5px;line-height:1.5;margin-bottom:14px;max-width:none}
+  textarea.idea{min-height:92px;padding:12px 18px}
+  .sources-note{margin-top:4px}
+  .src-check.local-only{margin-top:4px}
+  .cta-row{margin-top:12px}
+}
