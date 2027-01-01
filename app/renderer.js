@@ -2314,7 +2314,11 @@ function drawImmersivePhotoSlide(ctx, slide, preloadedImg, layout, T0, fontCfg, 
   const capLines = hasCap ? wrapText(ctx, slide.caption, isWide ? maxW : Math.round(maxW * 0.9), 3) : [];
   const [lH, lS] = String(slide.leftCol || '').split('|').map(t => t.trim());
   const [rH, rS] = String(slide.rightCol || '').split('|').map(t => t.trim());
-  const hasCols = !!(lH || rH);
+  // Couverture : colonnes qui ne font que répéter le titre (« Le chatbot | L’agent » sous « Un chatbot répond. Un agent agit. ») masquées
+  const coreOf = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ').replace(/\b(le|la|les|l|un|une|des|du|de|d)\b/g, ' ').replace(/[^a-z0-9 ]/g, ' ').trim();
+  const titleCore = ` ${coreOf(slide.title)} `;
+  const echoesTitle = h => !h || coreOf(h).split(/\s+/).filter(Boolean).every(w => titleCore.includes(` ${w} `));
+  const hasCols = !!(lH || rH) && !(isCover && !lS && !rS && echoesTitle(lH) && echoesTitle(rH));
   const figSize = isWide ? 58 : 68;
   const colsH = hasCols ? 46 + figSize + (lS || rS ? 38 : 0) : 0;
   const kickerH = 58;
@@ -3266,12 +3270,15 @@ function drawDataArtSlide(ctx, slide, layout, T, fontCfg, W, H, M, isWide) {
     ring(R - lw / 2, d.missing ? 0 : (d.a || 0) / max, withAlpha(T.muted, 0.55), lw);
     ring(R - lw * 1.9, d.missing ? 0 : (d.b || 0) / max, accent, lw);
     ctx.textAlign = 'center';
-    ctx.fillStyle = ink;
+    // Au centre : la valeur d'arrivée (la promesse) en champagne ; la valeur de départ en dessous, en retrait
+    const hasB = !d.missing && !!d.bText;
+    ctx.fillStyle = hasB ? accent : ink;
     ctx.font = `${weight} ${Math.round(R * 0.36)}px ${serif}`;
-    tf('leftCol.0'); ctx.fillText(d.missing ? '—' : (d.aText || d.bText), cx, cy + R * 0.1, R * 1.1); tfEnd();
-    if (!d.missing && d.scale.label) {
-      ctx.fillStyle = muted; ctx.font = `500 ${isWide ? 18 : 20}px Inter, sans-serif`;
-      ctx.fillText(`cadran de ${d.scale.label}`, cx, cy + R * 0.1 + (isWide ? 34 : 40), R);
+    if (hasB) { tf('rightCol.0'); ctx.fillText(d.bText, cx, cy + R * 0.1, R * 1.1); tfEnd(); }
+    else { tf('leftCol.0'); ctx.fillText(d.missing ? '—' : (d.aText || d.bText), cx, cy + R * 0.1, R * 1.1); tfEnd(); }
+    if (hasB && d.aText) {
+      ctx.fillStyle = muted; ctx.font = `400 ${isWide ? 22 : 26}px Inter, sans-serif`;
+      tf('leftCol.0'); ctx.fillText(`au lieu de ${d.aText}`, cx, cy + R * 0.1 + (isWide ? 40 : 48), R * 1.2); tfEnd();
     }
     // légende
     ctx.textAlign = 'left';

@@ -1375,3 +1375,5 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 /* En-tête : libellés sur une ligne (« Voix du DA », « Clés IA ») */
 .topbar .btn,.topbar button{white-space:nowrap}
 @media(max-width:480px){.topbar .btn,.topbar button{font-size:12px;padding-left:8px;padding-right:8px}}
+/* Message affiché : la scène laisse la place au-dessus de la slide (le message ne masque plus l'en-tête) */
+@media(min-width:881px){.stage:has(#stage3-status:not(.hidden)) .stage-canvas{padding-top:58px}}

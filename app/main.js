@@ -2305,6 +2305,21 @@ $('preset-pills').addEventListener('click', e => {
   saveLocal();
 });
 
+
+/* Forme « porteuse de sens » choisie par l'utilisateur (chiffres, schéma, graphique, citation) :
+ * appliquée à la même page des autres directions, sinon elle semble perdue au changement de direction (U-07).
+ * Les formes purement visuelles (photo, typo…) restent propres à chaque direction. */
+const MEANING_KINDS = new Set(['cycle', 'pillars', 'timeline', 'radar', 'bar', 'line', 'donut', 'quote', 'infographic', 'dial', 'dots', 'units', 'metrics', 'split']);
+function propagateKind(idx, kind) {
+  if (!MEANING_KINDS.has(kind) || !Array.isArray(state.directions)) return;
+  syncDirectionSlides();
+  state.directions.forEach((d, k) => {
+    if (k === state.activeDirection || !Array.isArray(d?.slides) || d.slides.length !== state.slides.length) return;
+    const t = d.slides[idx];
+    if (t && t.kind !== kind) t.kind = kind;
+  });
+  requestDirectionCardsRefresh();
+}
 // 1-click visual shape / layout switcher (barre compacte en haut de l'onglet Texte + les 16 formes)
 async function onShapePick(e) {
   const b = e.target.closest('.shape-pill');
@@ -2313,6 +2328,7 @@ async function onShapePick(e) {
   cancelPreview(false);
   pushUndo('changement de forme');
   s.kind = b.dataset.kind;
+  propagateKind(state.active, s.kind);
   updateKindBadge(s.kind);
   syncShapePills(s.kind);
   syncSlideEditors(s);
@@ -4760,6 +4776,7 @@ async function applyOptimization(idx, g, { noUndo = false, quiet = false } = {})
   for (const k of Object.keys(g.patch)) if (CONTENT_FIELDS.includes(k)) contentPatch[k] = g.patch[k];
   Object.assign(s, g.patch);
   if (Object.keys(contentPatch).length) syncTextToDirections(idx, contentPatch, prevTitle);
+  if (g.patch.kind) propagateKind(idx, g.patch.kind);
   let at = idx + 1;
   for (const ns of g.newSlides || []) {
     structuralEditAll({ type: 'insert', at, slide: { ...blankSlide(ns.kind || 'typo'), ...ns } });
@@ -4814,6 +4831,7 @@ const optimUI = initOptimUI({
     const typed = s.title && !/^(nouvelle slide|votre chiffre clé|votre graphique|les points clés|les étapes|citation|avant \/ après)$/i.test(String(s.title).trim());
     Object.assign(s, { ...fresh, title: typed ? s.title : fresh.title, caption: s.caption || '' });
     syncTextToDirections(i, { title: s.title, caption: s.caption, leftCol: s.leftCol, rightCol: s.rightCol, pillars: s.pillars, quote: s.quote, chartData: s.chartData });
+    propagateKind(i, kind);
     await renderStudio(false);
     queueThumbs([i]);
     saveLocal();
