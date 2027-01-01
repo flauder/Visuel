@@ -790,6 +790,15 @@ function buildSlideFromPlanItem(item, idx, total) {
 }
 
 /* 100% free local deterministic pipeline (brief.js -> analyzeDeck -> generateConceptsForDeck -> resolvePalette -> buildThreeDirections) */
+/** Coupe un titre trop long à la fin d'un mot (jamais au milieu), avec points de suspension. */
+function cutAtWord(t, max) {
+  const s = String(t || '').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > max * 0.5 ? cut.slice(0, sp) : cut).replace(/[\s,;:–—-]+$/, '')}…`;
+}
+
 export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objective = 'expliquer', tone = 'sobre', pageCount, imageStyle }) {
   const parsed = parseBrief(idea);
   const settings = parsed.settings;
@@ -815,7 +824,7 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
     // Plan explicite « Page 1 — … », « Page 2 — … » : aucune page perdue
     rawSlides = parsed.plan.map((p, i) => buildSlideFromPlanItem(p, i, parsed.plan.length));
   } else if (Number(effPages) === 1) {
-    const title = (parsed.contentLines[0] || theme).slice(0, 80);
+    const title = cutAtWord(parsed.contentLines[0] || theme, 80);
     const points = parsed.contentLines.slice(1);
     const cap = points[0] && !isDuplicateCaption(title, points[0]) ? points[0] : '';
     rawSlides = [{
@@ -834,7 +843,7 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
       image: ''
     }];
   } else {
-    const title = (parsed.contentLines[0] || theme).slice(0, 80);
+    const title = cutAtWord(parsed.contentLines[0] || theme, 80);
     let points = parsed.contentLines.slice(1);
     // Une question en dernière ligne est l'appel à l'action de l'auteur : elle devient la clôture
     // (au lieu d'un « À vous de jouer. » générique).
@@ -875,7 +884,7 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
         const rest = parts.slice(1, 7).map(([h, d]) => [h, d].filter(Boolean).join(' | '));
         rawSlides.push({
           kind: rest.length >= 2 ? 'pillars' : 'photo',
-          title: parts[0][0].length <= 80 ? parts[0][0] : parts[0][0].slice(0, 80),
+          title: cutAtWord(parts[0][0], 80),
           caption: rest.length >= 2 ? parts[0][1] : [parts[0][1], ...rest].filter(Boolean).join(' '),
           pillars: rest.length >= 2 ? rest : [],
           visualMetaphor: '',

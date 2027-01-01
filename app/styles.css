@@ -1336,3 +1336,21 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 .depth-box .p-muted{margin:0;font-size:12.5px}
 .depth-row{display:flex;gap:8px;align-items:center}
 .depth-row .txt{flex:1;min-width:0}
+
+/* ---- V8 mobile : la barre du Studio ne déborde plus (actions en bande défilante, pictogrammes) ---- */
+@media(max-width:880px){
+  html,body{overflow-x:hidden}
+  .studio-top{height:auto;flex-wrap:wrap;gap:8px;padding:10px 12px}
+  .studio-title{flex:1 1 auto;min-width:0}
+  .studio-title .project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cmdk-trigger{flex:1 1 100%;order:3;min-width:0}
+  .studio-actions{flex:1 1 100%;order:4;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-bottom:2px}
+  .studio-actions::-webkit-scrollbar{display:none}
+  .studio-actions .tool-group{flex:0 0 auto}
+  .studio-actions .tool-group:not(.edit-group) .btn:not(.btn-export){font-size:0;gap:0;width:40px;padding:0;justify-content:center}
+  .studio-actions .tool-group:not(.edit-group) .btn:not(.btn-export)::before{width:16px;height:16px}
+  .studio-actions .btn-sm,.fmt-toggle{height:40px}
+  .stage,.stage-canvas,.inspector,.rail{min-width:0;max-width:100%}
+  .stage-canvas{flex:0 0 auto;height:min(72vh,calc(100vw * 1.25));padding:10px 12px 4px}
+  .stage-foot{flex-wrap:wrap;height:auto;gap:8px;padding:6px 12px}
+}

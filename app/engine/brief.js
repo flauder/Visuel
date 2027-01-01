@@ -252,6 +252,23 @@ export function parseBrief(text) {
     }
   }
 
+  // Brief écrit d'un seul bloc (un ou deux paragraphes, sans retours à la ligne) : une idée par phrase,
+  // sinon le titre est tronqué et répété sur plusieurs slides. Les fragments courts restent avec la phrase
+  // précédente (« Aujourd'hui : 4 h. Demain : 15 min. » reste une seule idée).
+  if (!rawPages.length && contentLines.length && contentLines.length <= 2 && contentLines.some(l => l.length > 110)) {
+    const split = [];
+    for (const l of contentLines) {
+      const parts = l.length > 110 ? l.split(/(?<=[.!?…])\s+(?=[«"“]?[A-ZÀ-ÖØ-Þ0-9])/u) : [l];
+      for (const part of parts) {
+        const t = part.trim();
+        if (!t) continue;
+        if (split.length && (t.length < 35 || split[split.length - 1].length < 35) && split[split.length - 1].length + t.length < 110) split[split.length - 1] += ` ${t}`;
+        else split.push(t);
+      }
+    }
+    if (split.length > contentLines.length) contentLines.splice(0, contentLines.length, ...split);
+  }
+
   // Résoudre chaque entrée du plan selon les règles A.2 & A.3
   const plan = rawPages.map((p, idx) => {
     const { label, inlineContent } = splitPlanHeader(p.header);
