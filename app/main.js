@@ -1767,11 +1767,12 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
   }
   if (background) return;
   if (deckVersion === myDeckVersion && done === targets.length) {
+    const vis = n => `${n} visuel${n > 1 ? 's' : ''} dessiné${n > 1 ? 's' : ''}`;
     const detail = nGenerative
-      ? (nPhotos ? `${nPhotos} photo${nPhotos > 1 ? 's' : ''}, ${nGenerative} visuel${nGenerative > 1 ? 's' : ''} génératif${nGenerative > 1 ? 's' : ''}` : 'visuels éditoriaux génératifs')
-      : providerLabel;
+      ? (nPhotos ? `${nPhotos} photo${nPhotos > 1 ? 's' : ''}, ${vis(nGenerative)}` : vis(nGenerative))
+      : `${nPhotos} photo${nPhotos > 1 ? 's' : ''}`;
     if (nRejected) setStatus('stage3-status', `${done} slides traitées (${detail}). ${nRejected} image${nRejected > 1 ? 's' : ''} IA rejetée${nRejected > 1 ? 's' : ''} par le vérificateur : visuel génératif à la place.`, 'err');
-    else setStatus('stage3-status', `${done} slides traitées (${detail}) ! Votre support est prêt à exporter.`, 'ok');
+    else setStatus('stage3-status', `Support prêt : ${detail}.`, 'ok');
     updateNoKeyBanner();
     requestDirectionCardsRefresh();
     speak('Vos visuels sont prêts. Vous pouvez exporter en PDF ou répéter avec le Coach vocal.', state.voiceReadout);

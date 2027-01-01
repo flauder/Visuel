@@ -372,6 +372,18 @@ function contrastText(hex) {
 
 function splitLongWord(ctx, word, maxW) {
   if (!(maxW > 0) || ctx.measureText(word).width <= maxW) return [word];
+  // Mot composé : coupe d'abord après le trait d'union (« rendez- / vous »), jamais au milieu d'une syllabe
+  if (/\p{L}-\p{L}/u.test(word)) {
+    const bits = word.split(/(?<=-)/);
+    const out = [];
+    let cur = '';
+    for (const b of bits) {
+      if (cur && ctx.measureText(cur + b).width > maxW) { out.push(cur); cur = b; }
+      else cur += b;
+    }
+    if (cur) out.push(cur);
+    if (out.every(x => ctx.measureText(x).width <= maxW)) return out;
+  }
   const parts = [];
   let cur = '';
   for (const ch of Array.from(word)) {
@@ -390,6 +402,7 @@ function wrapTextInfo(ctx, text, maxW, maxLines = 4) {
     const cleanPara = para
       .replace(/[ \t]+/g, ' ')
       .trim()
+      .replace(/(\p{L})'(\p{L})/gu, '$1\u2019$2')
       .replace(/ ([?!:;»])/g, '\u00A0$1')
       .replace(/([«]) /g, '$1\u00A0');
     // Mot plus large que la colonne (URL, identifiant) : découpé à la largeur mesurée
@@ -429,7 +442,10 @@ function fitTitle(ctx, text, maxW, maxLines, startSize, minSize = 22, fontFamily
   let size = uppercase ? Math.round(startSize * 0.88) : startSize;
   ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
   let res = wrapTextInfo(ctx, raw, maxW, maxLines);
-  while (size > floorSize && (res.truncated || res.lines.some(l => ctx.measureText(l).width > maxW))) {
+  // Un titre ne coupe jamais un mot au milieu : la taille baisse tant qu'un mot seul dépasse la colonne
+  const words = raw.split(/\s+/).filter(Boolean);
+  const wordTooWide = () => words.some(w => ctx.measureText(w).width > maxW);
+  while (size > floorSize && (res.truncated || wordTooWide() || res.lines.some(l => ctx.measureText(l).width > maxW))) {
     size -= 4;
     ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
     res = wrapTextInfo(ctx, raw, maxW, maxLines);
@@ -438,7 +454,23 @@ function fitTitle(ctx, text, maxW, maxLines, startSize, minSize = 22, fontFamily
     // Jamais de texte coupé : autorise des lignes supplémentaires plutôt que tronquer
     res = wrapTextInfo(ctx, raw, maxW, maxLines + 4);
   }
+  res = balanceTitleLines(ctx, raw, maxW, res);
   return { size, lines: res.lines };
+}
+
+/** Pas de mot seul en dernière ligne d'un titre (« … plus / vite ») : colonne resserrée par pas de 6 %
+ *  tant que le nombre de lignes ne change pas ; sinon le découpage d'origine est gardé. */
+function balanceTitleLines(ctx, raw, maxW, res) {
+  const last = res.lines[res.lines.length - 1] || '';
+  if (res.lines.length < 2 || /\s/.test(last.trim()) || ctx.measureText(last).width >= 0.4 * ctx.measureText(res.lines[res.lines.length - 2]).width) return res;
+  const words = String(raw).split(/\s+/).filter(Boolean);
+  for (const k of [0.94, 0.88, 0.82]) {
+    if (words.some(w => ctx.measureText(w).width > maxW * k)) break;
+    const alt = wrapTextInfo(ctx, raw, maxW * k, res.lines.length);
+    const altLast = alt.lines[alt.lines.length - 1] || '';
+    if (!alt.truncated && alt.lines.length === res.lines.length && /\s/.test(altLast.trim())) return alt;
+  }
+  return res;
 }
 
 function fitBodyText(ctx, text, maxW, maxH, startSize, minSize = 18, fontPrefix = '400', fontFamily = 'Inter, sans-serif', lineRatio = 1.38) {
@@ -1355,7 +1387,7 @@ function drawSwipeFooter(ctx, T, W, H, M, index, total, footerY) {
   ctx.fillRect(M, footerY, W - M * 2, 1);
   if (total > 1 && index < total - 1) {
     ctx.fillStyle = T.isExec ? (T.secondary || T.muted) : T.muted;
-    ctx.font = '400 22px Inter, sans-serif';
+    ctx.font = `400 ${W <= 1200 ? 26 : 22}px Inter, sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText('Glissez pour la suite', M, footerY + 46, W - M * 2);
     ctx.strokeStyle = T.accent;
@@ -2210,10 +2242,15 @@ const NON_IMAGE_RENDER_KINDS = new Set(['infographic', 'cycle', 'pillars', 'time
 
 function drawHeaderBar(ctx, slide, meta, T, styleId, W, M, index, total, overPhoto = false) {
   ctx.fillStyle = overPhoto ? '#ece8e1' : (T.isExec ? (T.secondary || T.muted) : T.ink);
-  ctx.font = T.isExec ? '500 18px Inter, sans-serif' : '700 26px Inter, sans-serif';
+  // Repères lisibles sur téléphone : 24 px en 4:5 (1080 px affichés sur ~390 pt), 20 px en 16:9
+  const markPx = W <= 1200 ? 24 : 20;
+  ctx.font = T.isExec ? `500 ${markPx}px Inter, sans-serif` : '700 26px Inter, sans-serif';
   ctx.textAlign = 'left';
+  // Capitales espacées par l'interlettrage du canvas (texte réel, lisible par la recherche du PDF) ; repli : espaces
+  const canSpace = T.isExec && 'letterSpacing' in ctx;
+  if (canSpace) ctx.letterSpacing = `${Math.round(markPx * 0.22)}px`;
   const headerLabel = T.isExec
-    ? (meta.author || 'STUDIO EXÉCUTIF').toUpperCase().split('').join(' ')
+    ? (canSpace ? (meta.author || 'STUDIO EXÉCUTIF').toUpperCase() : (meta.author || 'STUDIO EXÉCUTIF').toUpperCase().split('').join(' '))
     : (meta.author || 'Studio Exécutif');
   let labelX = M;
   const brandImg = meta._brandImg;
@@ -2225,6 +2262,7 @@ function drawHeaderBar(ctx, slide, meta, T, styleId, W, M, index, total, overPho
     labelX = M + w + 18;
   }
   ctx.fillText(headerLabel, labelX, 62, W * 0.65 - (labelX - M));
+  if (canSpace) ctx.letterSpacing = '0px';
   if (T.isExec) {
     ctx.strokeStyle = overPhoto ? 'rgba(236,232,225,0.28)' : (T.line || '#2b2a27');
     ctx.lineWidth = 1;
@@ -2241,7 +2279,7 @@ function drawHeaderBar(ctx, slide, meta, T, styleId, W, M, index, total, overPho
     } else {
       ctx.fillStyle = overPhoto ? (T.isExec ? T.accent : '#ece8e1') : (T.isExec ? T.accent : T.ink);
       ctx.textAlign = 'right';
-      ctx.font = T.isExec ? '500 18px Inter, sans-serif' : '700 26px Inter, sans-serif';
+      ctx.font = T.isExec ? `500 ${markPx}px Inter, sans-serif` : '700 26px Inter, sans-serif';
       ctx.fillText(`${index + 1} / ${total}`, W - M, 62);
     }
   }
@@ -2564,8 +2602,10 @@ function fitTitleGroups(ctx, title, maxW, maxLines, startSize, minSize, fontCfg,
     ctx.font = `${weight} ${size}px ${fontCfg.titleFont}`;
     const infos = parts.map(t => wrapTextInfo(ctx, t, maxW, maxLines));
     const n = infos.reduce((a, g) => a + g.lines.length, 0);
-    const fits = n <= maxLines && !infos.some(g => g.truncated || g.lines.some(l => ctx.measureText(l).width > maxW));
-    if (fits) return { size, groups: infos.map(g => g.lines) };
+    // Un mot plus large que la colonne ferait couper le mot au milieu : la taille baisse d'abord
+    const wordTooWide = parts.some(t => t.split(/\s+/).some(w => w && ctx.measureText(w).width > maxW));
+    const fits = n <= maxLines && !wordTooWide && !infos.some(g => g.truncated || g.lines.some(l => ctx.measureText(l).width > maxW));
+    if (fits) return { size, groups: infos.map((g, i) => balanceTitleLines(ctx, parts[i], maxW, g).lines) };
     if (size <= minSize) return { size, groups: parts.map(t => wrapText(ctx, t, maxW, maxLines + 4)) };
     size = Math.max(minSize, size - 4);
   }
