@@ -15,7 +15,7 @@ import { fitProjectFile, checkProjectFileSize, PROJECT_FORMAT } from './engine/p
 import { saveProjectState, loadProjectState, compressImageDataUrl, resolvePendingImages, clearProjectState } from './storage.js';
 import { normalizeSlide, normalizeDiagnostic, normalizeDeckPayload, normalizeProject, normalizePalette, safeJsonParse, MAX_IMPORTED_SLIDES, VALID_KINDS } from './engine/normalize.js';
 import { applyToAllDirections, syncTextAcross, contentSnapshot, contentDiff, CONTENT_FIELDS } from './engine/dirsync.js';
-import { blankSlideOf } from './engine/slideoptim.js';
+import { blankSlideOf, auditDeck } from './engine/slideoptim.js';
 import { studioPlan } from './engine/briefplan.js';
 import { initOptimUI } from './optimui.js';
 import { detectSubject, suggestDepthWord } from './depth.js';
@@ -106,7 +106,8 @@ const state = {
   titleAlign: 'left',
   imagePreset: 'photo',
   author: '',
-  tagline: 'IA et transformation',
+  // Accroche du pied de la dernière slide : vide par défaut (le sujet du support s'affiche à la place)
+  tagline: '',
   theme: '',
   voiceReadout: true,
   diagnostic: null,
@@ -1330,7 +1331,8 @@ async function renderStudio(rebuildThumbs = false) {
   $('edit-left').value = s.leftCol || '';
   $('edit-right').value = s.rightCol || '';
   $('edit-prompt').value = s.imagePrompt || '';
-  if ($('slide-why')) $('slide-why').textContent = s.why || '';
+  // Justification interne du concept (« Approche A… ») : jamais affichée à l'utilisateur (jargon)
+  if ($('slide-why')) $('slide-why').textContent = '';
   renderConceptCards(s);
   renderMissingBox(s);
 
@@ -1607,7 +1609,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
       const layout = computeSlideLayout(s, state.format, state.universeId);
       const ratioForSlide = computeAspectRatioForBox(layout.imageBox);
       const prompt = useAI
-        ? buildSlideImagePrompt(s, activeConcept || {}, bible, { aspectRatio: ratioForSlide })
+        ? buildSlideImagePrompt(s, activeConcept || {}, bible, { aspectRatio: ratioForSlide, duotone: state.imageTreatment === 'duotone' })
         : (activeConcept?.imagePrompt || (s.imagePrompt || '').trim() || s.title || state.theme || 'modern executive workspace');
       s.imagePrompt = prompt;
       progress(`Recherche ${providerLabel} ${done + 1} / ${targets.length} (Page ${i + 1})…`, done / targets.length);
@@ -1694,7 +1696,7 @@ async function runImageGeneration(dirIdx, { background = false } = {}) {
               progress(`Aucune photo pertinente dans la banque (Page ${i + 1}) : création de l’image sur mesure…`);
               try {
                 const fallbackProviders = planProviders({ hasGemini: !!getGeminiKey(), hasOpenAI: !!getOpenAIKey(), allowFree: false });
-                const out = await generateCustomImage({ prompt: buildSlideImagePrompt(s, activeConcept || {}, bible, { aspectRatio: ratioForSlide }), aspectRatio: ratioForSlide, signal: ctl.signal, providers: fallbackProviders, impl: imageProviderImpl(s, activeConcept, bible) });
+                const out = await generateCustomImage({ prompt: buildSlideImagePrompt(s, activeConcept || {}, bible, { aspectRatio: ratioForSlide, duotone: state.imageTreatment === 'duotone' }), aspectRatio: ratioForSlide, signal: ctl.signal, providers: fallbackProviders, impl: imageProviderImpl(s, activeConcept, bible) });
                 const compressed = await compressImageDataUrl(out.dataUrl);
                 if (!stillOurs(s, i)) { aborted = true; break; }
                 if (userTook(s)) { await skipUser(s, i); continue; }
@@ -1785,22 +1787,23 @@ function loadDemo() {
   state.theme = 'Comment fonctionne un agent IA';
   state.author = $('author-input').value.trim();
   state.diagnostic = {
-    summary: 'Exemple signature chargé : 7 pages avec contraste immédiat, 4 piliers pastel, cycle bleu électrique, radar 5 axes, chiffres clés et clôture bleu nuit.',
-    spokenReply: 'Voici l’exemple Agent IA en 7 pages. Changez de style, testez les 15 formes visuelles ou générez des images gratuites sans clé.',
+    summary: 'Exemple signature chargé : 7 pages en noir et champagne, contraste dès la couverture, 4 piliers, un cycle, ce qui change pour vous, le gain de temps en cadran et une clôture.',
+    spokenReply: 'Voici l’exemple Agent IA en 7 pages. Changez de direction, testez les formes de slide ou répétez votre présentation avec le coach.',
     tips: [
       'Contraste immédiat dès la page 1 : opposez le chatbot passif à l’agent qui exécute.',
-      'Chiffres clés en bleu électrique (45 min vs 15 min) pour prouver le gain concret.',
-      'Testez l’onglet 4 « Coach Oral » pour chronométrer votre prise de parole à voix haute.'
+      'Page 6 : le gain de temps devient l’image (cadran de 45 min à 15 min).',
+      'Testez l’onglet 4 « Coach oral » pour chronométrer votre prise de parole à voix haute.'
     ]
   };
+  // Démo : aucune valeur inventée (pas de radar chiffré), images demandées en noir chaud et champagne
   state.slides = analyzeDeck([
-    { kind: 'cover', title: 'Un chatbot répond.\nUn agent agit.', caption: 'Comment fonctionne un agent IA', leftCol: 'Le chatbot', rightCol: 'L’agent', visualMetaphor: 'Deux post-it côte à côte : liste non cochée vs "C\'est fait." coché en bleu.', imagePrompt: 'Top-down ultra photorealistic photo of two sticky notes on a warm cream desk, left white note with unchecked boxes, right yellow note with electric blue checkmarks, natural morning sunlight and soft plant shadow, editorial photography' },
-    { kind: 'photo', title: 'Vous fixez l’objectif.\nIl choisit le chemin.', caption: 'Comme un robot laveur, il travaille dans les limites que vous fixez.', visualMetaphor: 'Robot aspirateur contournant un tapis avec une trajectoire bleu électrique.', imagePrompt: 'Ultra photorealistic sunlit Parisian living room with oak floor, sleek matte black robot vacuum moving around a beige rug, subtle electric blue navigation line along floor edge, 35mm architectural photography, no text' },
-    { kind: 'pillars', title: 'Qu’y a-t-il\nsous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'], visualMetaphor: 'Grille 4 piliers pastel numérotés', imagePrompt: '' },
-    { kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.', visualMetaphor: 'Schéma cycle bleu électrique Planifier → Agir → Vérifier → Corriger', imagePrompt: '' },
-    { kind: 'radar', title: 'Agent IA vs Manuel :\nl’écart sur 5 critères.', caption: 'Vous gagnez en vitesse et autonomie tout en gardant le contrôle humain.', chartData: 'Vitesse : 94 | 42\nQualité : 88 | 65\nCoût : 84 | 50\nAutonomie : 91 | 30\nContrôle : 95 | 75', dataSource: 'user', visualMetaphor: 'Radar comparatif 5 axes', imagePrompt: '' },
-    { kind: 'metrics', title: 'Qu’est-ce que ça\nvous rapporte ?', caption: '30 minutes gagnées sur vos e-mails. À comparer au coût des tokens.', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', dataSource: 'user', visualMetaphor: 'Deux chronomètres bleu nuit côte à côte à 45 min et 15 min.', imagePrompt: 'Minimalist 3D studio render of two matte deep navy analog stopwatches side by side on a warm cream stone surface, electric blue dials showing 45 minutes and 15 minutes, soft natural shadows' },
-    { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Post-it jaune entouré de 4 tâches automatisables sur mur crème.', imagePrompt: 'Ultra photorealistic warm cream wall with sunlit plant shadows, minimalist arrangement of one large yellow sticky note surrounded by four small pastel blue and cream blank sticky notes, clean studio photo, no text' }
+    { kind: 'cover', title: 'Un chatbot répond.\nUn agent agit.', caption: 'Comment fonctionne un agent IA', leftCol: 'Le chatbot', rightCol: 'L’agent', visualMetaphor: 'Deux feuilles sur un bureau sombre : une liste à faire, une liste cochée.', imagePrompt: 'Top-down editorial photo of two sheets of paper on a dark walnut desk, left sheet with an unchecked to-do list, right sheet with every line checked, warm low raking light, warm black and champagne tones, no text, no blue' },
+    { kind: 'photo', title: 'Vous fixez l’objectif.\nIl choisit le chemin.', caption: 'Comme un robot laveur, il travaille dans les limites que vous fixez.', visualMetaphor: 'Robot aspirateur qui contourne un tapis dans une pièce sombre.', imagePrompt: 'Editorial photo of a matte black robot vacuum moving around a rug in a dim oak-floored living room, warm raking evening light, warm black and champagne palette, 35mm, no text, no blue' },
+    { kind: 'pillars', title: 'Qu’y a-t-il\nsous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'], visualMetaphor: 'Quatre piliers numérotés', imagePrompt: '' },
+    { kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.', visualMetaphor: 'Cycle Planifier → Agir → Vérifier → Corriger', imagePrompt: '' },
+    { kind: 'pillars', title: 'Ce qui change\npour vous.', caption: 'Il exécute, vous gardez la main.', pillars: ['Vitesse | Il enchaîne les tâches sans attendre', 'Contrôle | Vous validez avant tout envoi', 'Limites | Il vous demande quand il bloque'], visualMetaphor: 'Trois changements concrets', imagePrompt: '' },
+    { kind: 'dial', title: 'De 45 min\nà 15 min.', caption: '30 minutes gagnées chaque jour sur vos e-mails (exemple à remplacer par vos chiffres).', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', dataSource: 'user', visualMetaphor: 'Le gain de temps sur un cadran', imagePrompt: '' },
+    { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Une feuille posée sur un bureau sombre.', imagePrompt: 'Editorial still life of a single blank sheet on a dark walnut desk beside a fountain pen, warm low light, warm black and champagne palette, no text, no blue' }
   ], { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone });
   const demoCtx = { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone };
   const baseDemoSlides = generateConceptsForDeck(state.slides, demoCtx);
@@ -2565,10 +2568,10 @@ async function regenerateSlideImage(instruction = '') {
   const ratio = computeAspectRatioForBox(layout.imageBox);
   const typed = $('ov-query').value.trim();
   let prompt = typed
-    ? buildSlideImagePrompt(targetSlide, { ...concept, scene: typed }, bible, { aspectRatio: ratio })
+    ? buildSlideImagePrompt(targetSlide, { ...concept, scene: typed }, bible, { aspectRatio: ratio, duotone: state.imageTreatment === 'duotone' })
     : (targetSlide.imagePrompt && /Art direction:/.test(targetSlide.imagePrompt)
       ? targetSlide.imagePrompt
-      : buildSlideImagePrompt(targetSlide, concept, bible, { aspectRatio: ratio }));
+      : buildSlideImagePrompt(targetSlide, concept, bible, { aspectRatio: ratio, duotone: state.imageTreatment === 'duotone' }));
   let applied = [];
   if (instruction) ({ prompt, applied } = applyRefinement(prompt, instruction));
   const providers = planProviders({ hasGemini: !!getGeminiKey(), hasOpenAI: !!getOpenAIKey(), allowFree: true });
@@ -2711,10 +2714,14 @@ $('file-photo').addEventListener('change', async e => {
 /** Fidélité des chiffres : avant tout export, les pages à données incomplètes, d'exemple ou partielles
  * sont listées et l'export demande confirmation (annulé par défaut si la fenêtre est refusée). */
 function confirmExportData(slides = state.slides) {
-  const msg = exportIssuesMessage(slides);
+  // Slides encore vides (« Nouvelle slide », titre d'aide non remplacé) : signalées avant l'export
+  const empty = auditDeck(slides).filter(x => x.id === 'no-title').map(x => x.index + (slides === state.slides ? 1 : state.active + 1));
+  const emptyMsg = empty.length ? `${empty.length > 1 ? 'Les pages' : 'La page'} ${empty.join(', ')} ${empty.length > 1 ? 'n’ont' : 'n’a'} pas encore de vrai titre (texte d’aide « Nouvelle slide »).` : '';
+  const dataMsg = exportIssuesMessage(slides);
+  const msg = emptyMsg && dataMsg ? `${emptyMsg}\n\n${dataMsg}` : emptyMsg ? `${emptyMsg}\n\nExporter quand même ?` : dataMsg;
   if (!msg) return true;
   const ok = typeof confirm === 'function' ? confirm(msg) : false;
-  if (!ok) setStatus('stage3-status', 'Export annulé : des données sont à compléter ou à vérifier (voir l’encadré de la slide).', 'err');
+  if (!ok) setStatus('stage3-status', empty.length ? `Export annulé : complétez la page ${empty[0]} ou utilisez « Contrôle » puis « Tout corriger ».` : 'Export annulé : des données sont à compléter ou à vérifier (voir l’encadré de la slide).', 'err');
   return ok;
 }
 
@@ -2901,7 +2908,7 @@ $('file-json').addEventListener('change', e => {
       // Ouvrir un projet ne lance aucune requête : les images manquantes attendent un clic « Générer »
       armAutoImages(false);
       state.author = typeof d.author === 'string' ? d.author.slice(0, 80) : '';
-      state.tagline = typeof d.tagline === 'string' ? d.tagline.slice(0, 80) : 'IA et transformation';
+      state.tagline = typeof d.tagline === 'string' && d.tagline !== 'IA et transformation' ? d.tagline.slice(0, 80) : '';
       state.theme = typeof d.theme === 'string' ? d.theme.slice(0, 120) : '';
       state.themeId = THEMES[d.themeId] ? d.themeId : (proj.universeId === 'marque' ? 'pure' : getUniverse(proj.universeId).themeId);
       state.visualStyle = VISUAL_STYLES.some(v => v.id === d.visualStyle) ? d.visualStyle : 'editorial';

@@ -178,10 +178,19 @@ export function aspectWord(aspectRatio = '16:9') {
 /**
  * F2 — Prompt d'image d'une slide : scène concrète + texte intégré + bible + interdits.
  */
+/* Bichromie active : les couleurs froides ou acidulées des métaphores sont retirées de la scène,
+ * l'image est demandée directement dans la palette noir chaud et champagne du support. */
+const COLD_COLOR_WORDS = /\b(?:electric|deep|navy|royal|sky|baby|pastel|neon|bright)?\s*(?:blue|navy|cyan|turquoise|teal|pastel|neon|yellow|pink|purple|violet|lime|bleu(?:e|s)?(?:\s+(?:électrique|nuit|ciel))?|jaune|rose|pastel)\b/gi;
+export function warmPaletteScene(scene) {
+  return String(scene || '').replace(COLD_COLOR_WORDS, ' ').replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
+}
+export const DUOTONE_STYLE = 'Warm black and champagne palette, low-key warm light, rich shadows; no blue, no pastel, no saturated colors.';
+
 export function buildSlideImagePrompt(slide = {}, concept = {}, bible = buildStyleBible(), opts = {}) {
-  const scene = String(
+  let scene = String(
     concept.scene || slide.analysis?.scene || slide.visualMetaphor || slide.imagePrompt || slide.title || 'a calm editorial workspace'
   ).replace(/\s+/g, ' ').trim();
+  if (opts.duotone) scene = warmPaletteScene(scene) || 'a calm editorial workspace';
   const message = String(slide.analysis?.keyMessage || slide.title || '').replace(/\s+/g, ' ').trim();
   const imageText = sanitizeImageText(findQuotedImageText(slide, concept), slide);
   const ratio = aspectWord(opts.aspectRatio);
@@ -194,6 +203,7 @@ export function buildSlideImagePrompt(slide = {}, concept = {}, bible = buildSty
     message ? `The image must make this message obvious at first glance: "${message.slice(0, 140)}".` : '',
     textClause,
     bible.styleLine,
+    opts.duotone ? DUOTONE_STYLE : '',
     'Keep a calm, empty area where a headline can be placed.',
     `Avoid: ${forbiddenForSlide(slide, bible).join(', ')}.`
   ].filter(Boolean).join(' ');

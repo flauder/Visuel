@@ -1354,3 +1354,24 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
   .stage-canvas{flex:0 0 auto;height:min(72vh,calc(100vw * 1.25));padding:10px 12px 4px}
   .stage-foot{flex-wrap:wrap;height:auto;gap:8px;padding:6px 12px}
 }
+
+/* ---- V8 : message du Studio en haut de la scène, entier, jamais posé sur la barre du bas ---- */
+.stage{position:relative}
+#stage3-status,#stage3-status:not(.err){position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;max-width:min(620px,calc(100% - 48px));max-height:none;display:block;-webkit-line-clamp:unset;overflow:visible;padding:9px 16px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:auto}
+@media(min-width:881px){.stage-foot .why-box,.stage-foot #stage3-status{grid-column:auto;grid-row:auto}}
+#btn-nokey-keys{display:none}
+.nokey-banner p{white-space:normal}
+/* Tactile : le menu « … » des miniatures reste visible (monter, descendre, dupliquer, supprimer) */
+@media (hover:none){.thumb-more{opacity:1!important}}
+/* Brief sur mobile : aucune colonne plus large que l'écran */
+@media(max-width:1100px){.brief-grid{grid-template-columns:minmax(0,1fr)}.brief-main{min-width:0}}
+@media(max-width:720px){
+  .composer-bar{flex-wrap:wrap}
+  .composer-opts{flex:1 1 100%;flex-wrap:wrap}
+  .composer-opts .pill-row.seg{flex-wrap:wrap}
+  .hero-title{font-size:clamp(36px,10vw,60px)}
+  .eyebrow{white-space:normal}
+}
+/* En-tête : libellés sur une ligne (« Voix du DA », « Clés IA ») */
+.topbar .btn,.topbar button{white-space:nowrap}
+@media(max-width:480px){.topbar .btn,.topbar button{font-size:12px;padding-left:8px;padding-right:8px}}

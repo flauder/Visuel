@@ -36,3 +36,12 @@ test('seuil banque libre : plus souple en bichromie, inchangé sinon', () => {
   assert.ok(DUOTONE_FREE_MIN_SCORE < FREE_BANK_MIN_SCORE && DUOTONE_FREE_MIN_SCORE >= 0.5);
   assert.equal(bankThreshold({ hasPexels: true, duotone: true }), PEXELS_MIN_SCORE);
 });
+
+import { buildSlideImagePrompt, warmPaletteScene } from '../app/engine/imagegen.js';
+test('bichromie : prompt image sans couleurs froides, palette noir et champagne', () => {
+  assert.equal(/blue|pastel|yellow/i.test(warmPaletteScene('yellow note with electric blue checkmarks on pastel wall')), false);
+  const p = buildSlideImagePrompt({ title: 'Test', visualMetaphor: 'robot with electric blue line' }, {}, undefined, { duotone: true });
+  assert.ok(/champagne/.test(p) && !/electric blue/.test(p.match(/Scene:[^.]*/)[0]));
+  const n = buildSlideImagePrompt({ title: 'Test', visualMetaphor: 'robot with electric blue line' }, {}, undefined, {});
+  assert.ok(/electric blue/.test(n));
+});
