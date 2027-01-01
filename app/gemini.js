@@ -131,7 +131,10 @@ export const STYLE_PROMPTS = {
   mixed: 'Editorial magazine visual metaphor matching a warm ivory (#FAF7F2), deep navy (#0A1130), and electric blue (#155EEF) aesthetic, ultra clean studio lighting, sharp focus, no random text'
 };
 
+let geminiKeyMem = null;
+let pexelsKeyMem = null;
 export function getGeminiKey() {
+  if (geminiKeyMem !== null) return geminiKeyMem;
   try {
     let k = (localStorage.getItem(KEY_STORAGE) || '').trim();
     if (!k) {
@@ -144,16 +147,19 @@ export function getGeminiKey() {
   } catch { return ''; }
 }
 
+/** Enregistre la clé ; renvoie false si le stockage a refusé (la clé reste utilisable pendant la session). */
 export function setGeminiKey(val) {
+  const v = String(val || '').trim();
   try {
-    const v = String(val || '').trim();
     if (v) {
       localStorage.setItem(KEY_STORAGE, v);
     } else {
       localStorage.removeItem(KEY_STORAGE);
       for (const old of LEGACY_KEYS) localStorage.removeItem(old);
     }
-  } catch {}
+    geminiKeyMem = null;
+    return true;
+  } catch { geminiKeyMem = v; return false; }
 }
 
 export async function analyzeWithDA({ idea, audience = 'Dirigeants', objective = 'expliquer', tone = 'sobre', format, pageCount, imageStyle, refineNote = '', currentSlides = [], signal = null }) {
@@ -520,8 +526,8 @@ export async function searchWikimediaPhotos(query, signal = null) {
 
 /* Banque d'images Pexels (clé gratuite sur pexels.com/api, stockée dans ce navigateur) */
 const PEXELS_KEY = 'studio.pexelsKey';
-export function getPexelsKey() { try { return (localStorage.getItem(PEXELS_KEY) || '').trim(); } catch { return ''; } }
-export function setPexelsKey(v) { try { const k = String(v || '').trim(); if (k) localStorage.setItem(PEXELS_KEY, k); else localStorage.removeItem(PEXELS_KEY); } catch { /* stockage indisponible */ } }
+export function getPexelsKey() { if (pexelsKeyMem !== null) return pexelsKeyMem; try { return (localStorage.getItem(PEXELS_KEY) || '').trim(); } catch { return ''; } }
+export function setPexelsKey(v) { const k = String(v || '').trim(); try { if (k) localStorage.setItem(PEXELS_KEY, k); else localStorage.removeItem(PEXELS_KEY); pexelsKeyMem = null; return true; } catch { pexelsKeyMem = k; return false; } }
 
 let pexelsOrientation = 'portrait';
 export function setPexelsOrientation(format) { pexelsOrientation = format === '16:9' ? 'landscape' : 'portrait'; }

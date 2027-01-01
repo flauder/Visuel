@@ -1119,8 +1119,11 @@ $('btn-depth')?.addEventListener('click', async () => {
     if (!s.depthWord) s.depthWord = suggestDepthWord(s.title) || 'Titre';
     s.depthMask = res.mask;
     s.depthFor = depthKey(s.image);
-    syncDepthPanel(s);
-    await paintMain(s, idx, state.slides.length, meta());
+    // La slide a pu changer pendant le détourage : on ne peint la scène que si elle est toujours affichée
+    if (state.active === idx) {
+      syncDepthPanel(s);
+      await paintMain(s, idx, state.slides.length, meta());
+    }
     queueThumbs([idx]); saveLocal();
     setStatus('depth-status', `Sujet détouré : « ${s.depthWord} » passe derrière. Modifiez le mot si besoin.`, 'ok');
   } catch (e) {
@@ -1459,8 +1462,10 @@ function bgAiAllowed() { try { return localStorage.getItem(BG_AI_KEY) === '1'; }
 function setBgAiAllowed(v) { try { if (v) localStorage.setItem(BG_AI_KEY, '1'); else localStorage.removeItem(BG_AI_KEY); } catch { /* ignoré */ } }
 /** Analyse du brief exclusivement locale (aucun envoi à une IA, même avec une clé). */
 const LOCAL_ONLY_KEY = 'studio.localAnalysisOnly';
-function localAnalysisOnly() { try { return localStorage.getItem(LOCAL_ONLY_KEY) === '1'; } catch { return false; } }
-function setLocalAnalysisOnly(v) { try { if (v) localStorage.setItem(LOCAL_ONLY_KEY, '1'); else localStorage.removeItem(LOCAL_ONLY_KEY); } catch { /* ignoré */ } }
+// Choix de la session gardé en mémoire : si le stockage est plein, la case cochée reste respectée (A14)
+let localOnlyMem = null;
+function localAnalysisOnly() { if (localOnlyMem !== null) return localOnlyMem; try { return localStorage.getItem(LOCAL_ONLY_KEY) === '1'; } catch { return false; } }
+function setLocalAnalysisOnly(v) { localOnlyMem = !!v; try { if (v) localStorage.setItem(LOCAL_ONLY_KEY, '1'); else localStorage.removeItem(LOCAL_ONLY_KEY); return true; } catch { return false; } }
 function getImageSource() { try { return localStorage.getItem(SOURCE_KEY) === 'ia' ? 'ia' : 'banque'; } catch { return 'banque'; } }
 function setImageSource(v) { try { localStorage.setItem(SOURCE_KEY, v === 'ia' ? 'ia' : 'banque'); } catch { /* ignoré */ } updateSourceToggle(); }
 /** Fournisseur d'images IA réellement utilisé (même ordre que planProviders : Gemini puis OpenAI). */
@@ -1952,10 +1957,12 @@ if ($('local-only-analysis')) {
 }
 $('key-dialog').addEventListener('close', () => {
   if ($('key-dialog').returnValue === 'save') {
-    setGeminiKey($('gemini-key-input').value);
-    if ($('openai-key-input')) setOpenAIKey($('openai-key-input').value);
-    if ($('pexels-key-input')) setPexelsKey($('pexels-key-input').value);
+    const saved = [setGeminiKey($('gemini-key-input').value)];
+    if ($('openai-key-input')) saved.push(setOpenAIKey($('openai-key-input').value));
+    if ($('pexels-key-input')) saved.push(setPexelsKey($('pexels-key-input').value));
     updateKeyBadge();
+    // Stockage plein : les clés servent pendant cette session mais ne sont pas gardées ; l'utilisateur le sait
+    if (saved.includes(false)) setStatus('stage1-status', 'Stockage du navigateur plein : vos clés fonctionnent pour cette session mais ne seront pas gardées. Libérez de la place (Nouveau projet) puis enregistrez-les à nouveau.', 'err');
   }
 });
 
@@ -3496,6 +3503,8 @@ function resetHistoryForNewDeck() {
 
 async function applyHistorySnap(snap, verb) {
   directEdit?.reset();
+  // Annuler pendant une génération l'arrête : l'utilisateur en est informé (sinon support à moitié illustré sans explication)
+  if (state.generating) setTimeout(() => setStatus('stage3-status', 'Génération des visuels arrêtée par l’annulation : relancez « Générer » pour compléter.', 'err'), 0);
   cancelPreview(false);
   restoringHistory = true;
   try {
