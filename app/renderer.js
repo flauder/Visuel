@@ -95,15 +95,25 @@ function cutoutImage(img, mask) {
 }
 
 /** Visuels génératifs : même bichromie que les photos (le support entier forme une série). */
+const duoScratchPool = [];
+function duoScratch(i, w, h) {
+  let c = duoScratchPool[i];
+  if (!c) { c = document.createElement('canvas'); duoScratchPool[i] = c; }
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return c;
+}
 function drawGenerativeVisual(ctx, box, spec, T, opts) {
   if (imageTreatment !== 'duotone' || typeof document === 'undefined' || !ctx.canvas) return drawGenerativeRaw(ctx, box, spec, T, opts);
   const cw = ctx.canvas.width, ch = ctx.canvas.height;
-  const off = document.createElement('canvas'); off.width = cw; off.height = ch;
+  // Deux toiles de travail réutilisées (rendu synchrone) : plus de deux canvas plein format créés à chaque appel
+  const off = duoScratch(0, cw, ch);
   const g = off.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cw, ch);
   g.setTransform(ctx.getTransform());
   const res = drawGenerativeRaw(g, box, spec, T, opts);
-  const t = document.createElement('canvas'); t.width = cw; t.height = ch;
+  const t = duoScratch(1, cw, ch);
   const h = t.getContext('2d');
+  h.setTransform(1, 0, 0, 1, 0, 0); h.globalAlpha = 1; h.globalCompositeOperation = 'source-over'; h.clearRect(0, 0, cw, ch);
   h.drawImage(off, 0, 0);
   h.globalCompositeOperation = 'saturation'; h.fillStyle = '#808080'; h.fillRect(0, 0, cw, ch);
   h.globalCompositeOperation = 'color'; h.fillStyle = duoTheme?.mid || '#9a7a4c'; h.fillRect(0, 0, cw, ch);
