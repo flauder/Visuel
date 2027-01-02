@@ -180,7 +180,8 @@ export function aspectWord(aspectRatio = '16:9') {
  */
 /* Bichromie active : les couleurs froides ou acidulées des métaphores sont retirées de la scène,
  * l'image est demandée directement dans la palette noir chaud et champagne du support. */
-const COLD_COLOR_WORDS = /\b(?:electric|deep|navy|royal|sky|baby|pastel|neon|bright)?\s*(?:blue|navy|cyan|turquoise|teal|pastel|neon|yellow|pink|purple|violet|lime|bleu(?:e|s)?(?:\s+(?:électrique|nuit|ciel))?|jaune|rose|pastel)\b/gi;
+// Mots de couleur anglais uniquement (les scènes sont rédigées en anglais) ; jamais « rose », « jaune » français, qui ont d'autres sens
+const COLD_COLOR_WORDS = /\b(?:(?:electric|deep|navy|royal|sky|baby|neon|bright|pastel)\s+)?(?:blue|navy|cyan|turquoise|teal|pastel|neon|yellow|purple|violet|lime)\b/gi;
 export function warmPaletteScene(scene) {
   return String(scene || '').replace(COLD_COLOR_WORDS, ' ').replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
 }
@@ -190,7 +191,8 @@ export function buildSlideImagePrompt(slide = {}, concept = {}, bible = buildSty
   let scene = String(
     concept.scene || slide.analysis?.scene || slide.visualMetaphor || slide.imagePrompt || slide.title || 'a calm editorial workspace'
   ).replace(/\s+/g, ' ').trim();
-  if (opts.duotone) scene = warmPaletteScene(scene) || 'a calm editorial workspace';
+  // Scène tapée par l'utilisateur : jamais modifiée (seule la consigne de palette est ajoutée)
+  if (opts.duotone && !opts.userScene) scene = warmPaletteScene(scene) || 'a calm editorial workspace';
   const message = String(slide.analysis?.keyMessage || slide.title || '').replace(/\s+/g, ' ').trim();
   const imageText = sanitizeImageText(findQuotedImageText(slide, concept), slide);
   const ratio = aspectWord(opts.aspectRatio);

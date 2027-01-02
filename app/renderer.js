@@ -1069,7 +1069,7 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg) {
   ctx.fillStyle = T.muted;
   ctx.font = '700 20px Inter, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText((meta.theme || 'GUIDE PRATIQUE 2026').toUpperCase(), M, 52, W * 0.55);
+  ctx.fillText((meta.theme || 'GUIDE PRATIQUE').toUpperCase(), M, 52, W * 0.55);
   ctx.textAlign = 'right';
   ctx.fillStyle = T.ink;
   ctx.fillText(meta.author || 'Studio Exécutif', W - M, 52, W * 0.35);
@@ -2989,7 +2989,7 @@ export async function renderSlideToCanvas(canvas, slideIn, index, total, meta = 
       wrapText(ctx, slide.caption || 'Répondez en commentaire.', W - M * 2, 2).forEach((l, i) => ctx.fillText(l, M, 550 + i * 48, W - M * 2));
       ctx.fillStyle = T.accentLight;
       ctx.font = '600 24px Inter, sans-serif';
-      ctx.fillText(meta.tagline || 'Présentation exécutive', M, H - 64, W - M * 2);
+      ctx.fillText(meta.tagline || meta.theme || '', M, H - 64, W - M * 2);
       return done();
     }
 

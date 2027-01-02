@@ -1339,7 +1339,6 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 
 /* ---- V8 mobile : la barre du Studio ne déborde plus (actions en bande défilante, pictogrammes) ---- */
 @media(max-width:880px){
-  html,body{overflow-x:hidden}
   .studio-top{height:auto;flex-wrap:wrap;gap:8px;padding:10px 12px}
   .studio-title{flex:1 1 auto;min-width:0}
   .studio-title .project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1347,6 +1346,8 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
   .studio-actions{flex:1 1 100%;order:4;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding-bottom:2px}
   .studio-actions::-webkit-scrollbar{display:none}
   .studio-actions .tool-group{flex:0 0 auto}
+  /* Exporter en tête de la bande : visible sans défilement (U-03) */
+  .studio-actions .export-group{order:-1;border-left:0;margin-left:0;padding-left:0}
   .studio-actions .tool-group:not(.edit-group) .btn:not(.btn-export){font-size:0;gap:0;width:40px;padding:0;justify-content:center}
   .studio-actions .tool-group:not(.edit-group) .btn:not(.btn-export)::before{width:16px;height:16px}
   .studio-actions .btn-sm,.fmt-toggle{height:40px}
@@ -1357,7 +1358,7 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 
 /* ---- V8 : message du Studio en haut de la scène, entier, jamais posé sur la barre du bas ---- */
 .stage{position:relative}
-#stage3-status,#stage3-status:not(.err){position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:6;max-width:min(620px,calc(100% - 48px));max-height:none;display:block;-webkit-line-clamp:unset;overflow:visible;padding:9px 16px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:auto}
+#stage3-status,#stage3-status:not(.err){position:absolute;top:auto;bottom:52px;left:50%;transform:translateX(-50%);z-index:6;max-width:min(620px,calc(100% - 48px));max-height:none;display:block;-webkit-line-clamp:unset;overflow:visible;padding:9px 16px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:auto}
 @media(min-width:881px){.stage-foot .why-box,.stage-foot #stage3-status{grid-column:auto;grid-row:auto}}
 #btn-nokey-keys{display:none}
 .nokey-banner p{white-space:normal}
@@ -1375,5 +1376,6 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 /* En-tête : libellés sur une ligne (« Voix du DA », « Clés IA ») */
 .topbar .btn,.topbar button{white-space:nowrap}
 @media(max-width:480px){.topbar .btn,.topbar button{font-size:12px;padding-left:8px;padding-right:8px}}
-/* Message affiché : la scène laisse la place au-dessus de la slide (le message ne masque plus l'en-tête) */
-@media(min-width:881px){.stage:has(#stage3-status:not(.hidden)) .stage-canvas{padding-top:58px}}
+@media(max-width:480px){.top-actions{gap:4px;min-width:0}.top-actions .chip-btn{padding-left:7px;padding-right:7px}}
+/* Coach sur mobile : slide réduite pour que « Démarrer la répétition » reste visible sans défiler (U-13) */
+@media(max-width:880px){.coach-stage .stage-canvas{height:min(40vh,calc(100vw * 1.25));padding:8px 12px 0}.coach-stage .slide-nav{padding:2px 0 8px}}

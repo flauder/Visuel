@@ -45,3 +45,9 @@ test('bichromie : prompt image sans couleurs froides, palette noir et champagne'
   const n = buildSlideImagePrompt({ title: 'Test', visualMetaphor: 'robot with electric blue line' }, {}, undefined, {});
   assert.ok(/electric blue/.test(n));
 });
+
+test('bichromie : les mots français (rose, bleu) et la scène tapée ne sont jamais modifiés', () => {
+  assert.equal(warmPaletteScene('Une rose posée, océan bleu'), 'Une rose posée, océan bleu');
+  const p = buildSlideImagePrompt({ title: 'T' }, { scene: 'yellow taxi in the rain' }, undefined, { duotone: true, userScene: true });
+  assert.ok(/yellow taxi/.test(p));
+});

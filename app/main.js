@@ -2592,7 +2592,7 @@ async function regenerateSlideImage(instruction = '') {
   const ratio = computeAspectRatioForBox(layout.imageBox);
   const typed = $('ov-query').value.trim();
   let prompt = typed
-    ? buildSlideImagePrompt(targetSlide, { ...concept, scene: typed }, bible, { aspectRatio: ratio, duotone: state.imageTreatment === 'duotone' })
+    ? buildSlideImagePrompt(targetSlide, { ...concept, scene: typed }, bible, { aspectRatio: ratio, duotone: state.imageTreatment === 'duotone', userScene: true })
     : (targetSlide.imagePrompt && /Art direction:/.test(targetSlide.imagePrompt)
       ? targetSlide.imagePrompt
       : buildSlideImagePrompt(targetSlide, concept, bible, { aspectRatio: ratio, duotone: state.imageTreatment === 'duotone' }));
