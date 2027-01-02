@@ -1358,10 +1358,9 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 
 /* ---- V8 : message du Studio en haut de la scène, entier, jamais posé sur la barre du bas ---- */
 .stage{position:relative}
-#stage3-status,#stage3-status:not(.err){position:absolute;top:auto;bottom:52px;left:50%;transform:translateX(-50%);z-index:6;max-width:min(620px,calc(100% - 48px));max-height:none;display:block;-webkit-line-clamp:unset;overflow:visible;padding:9px 16px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.18);pointer-events:auto}
-@media(min-width:881px){.stage-foot .why-box,.stage-foot #stage3-status{grid-column:auto;grid-row:auto}}
+/* Message du Studio : reste dans la barre du bas (jamais sur la slide), en entier sur une ou deux lignes */
+#stage3-status,#stage3-status:not(.err){max-height:none;-webkit-line-clamp:3;width:max-content;max-width:min(520px,40vw)}
 #btn-nokey-keys{display:none}
-.nokey-banner p{white-space:normal}
 /* Tactile : le menu « … » des miniatures reste visible (monter, descendre, dupliquer, supprimer) */
 @media (hover:none){.thumb-more{opacity:1!important}}
 /* Brief sur mobile : aucune colonne plus large que l'écran */
