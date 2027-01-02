@@ -229,7 +229,7 @@ function recordAntvTexts(ctx, slide, img, box, T) {
 }
 
 export const THEMES = {
-  executif:  { label: 'Exécutif sobre',       bg: '#0b0b0a', surface: '#121210', soft: '#161614', ink: '#ece8e1', muted: '#b9b5ae', secondary: '#86827b', line: '#2b2a27', accent: '#b9a27a', accentAlt: '#a9b4c2', accentLight: '#b9a27a', darkBar: '#0b0b0a', darkText: '#ece8e1', pastels: ['#141412', '#141412', '#141412', '#141412'], pills: ['#1f1e1b', '#1f1e1b', '#1f1e1b', '#1f1e1b'], isExec: true },
+  executif:  { label: 'Exécutif sobre',       bg: '#0b0b0a', surface: '#121210', soft: '#161614', ink: '#ece8e1', muted: '#b9b5ae', secondary: '#a8a196', line: '#2b2a27', accent: '#b9a27a', accentAlt: '#a9b4c2', accentLight: '#b9a27a', darkBar: '#0b0b0a', darkText: '#ece8e1', pastels: ['#141412', '#141412', '#141412', '#141412'], pills: ['#1f1e1b', '#1f1e1b', '#1f1e1b', '#1f1e1b'], isExec: true },
   ivory:     { label: 'Ivoire & Bleu nuit',   bg: '#FAF7F2', surface: '#FFFFFF', soft: '#F1ECE2', ink: '#0A1130', muted: '#5B647A', accent: '#155EEF', accentLight: '#60A5FA', darkBar: '#0A1130', darkText: '#FFFFFF', pastels: ['#FFF4EC', '#EEF9F4', '#EFF6FF', '#F5F0FF'], pills: ['#FDE6D4', '#D5F0E3', '#DBEAFE', '#E9D5FF'] },
   pure:      { label: 'Blanc & Électrique',   bg: '#FFFFFF', surface: '#F8FAFC', soft: '#F1F5F9', ink: '#0B132B', muted: '#64748B', accent: '#1D5BFF', accentLight: '#60A5FA', darkBar: '#0B132B', darkText: '#FFFFFF', pastels: ['#EFF6FF', '#F0FDF4', '#FEF3C7', '#F5F3FF'], pills: ['#DBEAFE', '#DCFCE7', '#FDE68A', '#EDE9FE'] },
   night:     { label: 'Nuit Exécutive',       bg: '#0B1120', surface: '#162033', soft: '#1E293B', ink: '#F8FAFC', muted: '#94A3B8', accent: '#38BDF8', accentLight: '#7DD3FC', darkBar: '#1E293B', darkText: '#FFFFFF', pastels: ['#16243D', '#122B29', '#2A1F3D', '#2E2218'], pills: ['#1E3A5F', '#164E3B', '#3B2560', '#4A311D'] },
@@ -1208,7 +1208,7 @@ function drawInfographicPage(ctx, slide, meta, W, H, M, T, fontCfg, cornerCfg) {
     }
     ctx.font = '700 22px Inter, sans-serif';
     ctx.textAlign = 'center';
-    const ctaText = [meta.author, meta.tagline].filter(Boolean).join(' · ') || 'Enregistrez ce guide pour vos projets';
+    const ctaText = [meta.author, meta.tagline || meta.theme].filter(Boolean).join(' · ');
     ctx.fillText(ctaText, W / 2, H - 62, W - M * 2 - 48);
     ctx.textAlign = 'left';
   }
@@ -1361,7 +1361,8 @@ function vRule(ctx, x, y, h, color, lw = 1) {
 }
 
 // Surtitre éditorial : « 02 ——— PROBLÈME » (numéro en accent, filet, rôle espacé).
-function drawKicker(ctx, x, y, num, role, T, align = 'left', size = 17) {
+// Surtitre : 21 px (lisible sur téléphone une fois le 4:5 réduit à ~390 pt ; auparavant 17 px)
+function drawKicker(ctx, x, y, num, role, T, align = 'left', size = 21) {
   ctx.save();
   ctx.textAlign = 'left';
   ctx.font = `500 ${size}px Inter, sans-serif`;
@@ -2241,9 +2242,10 @@ function resetContext(ctx, w, h) {
 const NON_IMAGE_RENDER_KINDS = new Set(['infographic', 'cycle', 'pillars', 'timeline', 'split', 'quote', 'radar', 'bar', 'line', 'donut', 'typo', 'dots', 'dial', 'units']);
 
 function drawHeaderBar(ctx, slide, meta, T, styleId, W, M, index, total, overPhoto = false) {
-  ctx.fillStyle = overPhoto ? '#ece8e1' : (T.isExec ? (T.secondary || T.muted) : T.ink);
+  // En-tête de même ton sur toutes les slides d'un support (sur photo comme sur fond uni) — D-07
+  ctx.fillStyle = overPhoto ? (T.isExec ? 'rgba(236,232,225,0.72)' : '#ece8e1') : (T.isExec ? (T.secondary || T.muted) : T.ink);
   // Repères lisibles sur téléphone : 24 px en 4:5 (1080 px affichés sur ~390 pt), 20 px en 16:9
-  const markPx = W <= 1200 ? 24 : 20;
+  const markPx = W <= 1200 ? 26 : 20;
   ctx.font = T.isExec ? `500 ${markPx}px Inter, sans-serif` : '700 26px Inter, sans-serif';
   ctx.textAlign = 'left';
   // Capitales espacées par l'interlettrage du canvas (texte réel, lisible par la recherche du PDF) ; repli : espaces
@@ -2422,17 +2424,16 @@ function drawImmersivePhotoSlide(ctx, slide, preloadedImg, layout, T0, fontCfg, 
     const fy = H - (isWide ? 66 : 84);
     hRule(ctx, M, fy - 30, W - M * 2, 'rgba(236,232,225,0.22)');
     ctx.fillStyle = 'rgba(236,232,225,0.72)';
-    ctx.font = '400 21px Inter, sans-serif';
+    ctx.font = `400 ${isWide ? 22 : 24}px Inter, sans-serif`;
     const theme = String(meta.theme || '').trim();
     const norm = t => String(t || '').toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, ' ').trim();
     const echoesTitle = norm(slide.title).startsWith(norm(theme).slice(0, 28));
     if (theme && !echoesTitle && !(hasCap && isDuplicateCaption(theme, slide.caption))) ctx.fillText(theme, M, fy + 4, (W - M * 2) * 0.6);
-    ctx.fillStyle = T.accent;
+    // Même invitation que sur les autres slides (« Glissez pour la suite »), même taille lisible — D-07
+    ctx.fillStyle = 'rgba(236,232,225,0.72)';
     ctx.textAlign = 'right';
-    ctx.font = '500 20px Inter, sans-serif';
-    setLetterSpacing(ctx, 4);
-    ctx.fillText('GLISSEZ', W - M - 52, fy + 4);
-    setLetterSpacing(ctx, 0);
+    ctx.font = `400 ${isWide ? 22 : 26}px Inter, sans-serif`;
+    ctx.fillText('Glissez pour la suite', W - M - 52, fy + 4);
     ctx.textAlign = 'left';
     ctx.strokeStyle = T.accent;
     ctx.lineWidth = 1.5;

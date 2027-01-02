@@ -181,9 +181,15 @@ export function aspectWord(aspectRatio = '16:9') {
 /* Bichromie active : les couleurs froides ou acidulées des métaphores sont retirées de la scène,
  * l'image est demandée directement dans la palette noir chaud et champagne du support. */
 // Mots de couleur anglais uniquement (les scènes sont rédigées en anglais) ; jamais « rose », « jaune » français, qui ont d'autres sens
-const COLD_COLOR_WORDS = /\b(?:(?:electric|deep|navy|royal|sky|baby|neon|bright|pastel)\s+)?(?:blue|navy|cyan|turquoise|teal|pastel|neon|yellow|purple|violet|lime)\b/gi;
+// Adjectifs de couleur anglais en minuscules seulement (« Blue Origin », nom propre, est gardé) ;
+// remplacés par « champagne » pour que la phrase garde son sens (« a teal and purple gradient » → « a champagne gradient »)
+const COLD_COLOR_WORDS = /\b(?:(?:electric|deep|navy|royal|sky|baby|neon|bright|pastel)\s+)?(?:blue|navy|cyan|turquoise|teal|pastel|neon|yellow|purple|violet|lime)\b/g;
 export function warmPaletteScene(scene) {
-  return String(scene || '').replace(COLD_COLOR_WORDS, ' ').replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
+  return String(scene || '')
+    .replace(COLD_COLOR_WORDS, 'champagne')
+    .replace(/\bchampagne(?:\s*(?:,|and|or|&)\s*champagne)+\b/g, 'champagne')
+    .replace(/\bchampagne\s+champagne\b/g, 'champagne')
+    .replace(/\s{2,}/g, ' ').trim();
 }
 export const DUOTONE_STYLE = 'Warm black and champagne palette, low-key warm light, rich shadows; no blue, no pastel, no saturated colors.';
 

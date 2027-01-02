@@ -993,7 +993,10 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
       else if (mapped === 'timeline' && !pillars.length) resolvedKind = 'typo';
       else resolvedKind = mapped;
     }
-    const cleanCaption = isDuplicateCaption(s.title, s.caption) ? '' : s.caption;
+    let cleanCaption = isDuplicateCaption(s.title, s.caption) ? '' : s.caption;
+    // Légende qui ne fait qu'énumérer les piliers affichés : retirée (texte dit deux fois)
+    const low = t => String(t || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
+    if (resolvedKind === 'pillars' && pillars.length >= 2 && cleanCaption && pillars.every(p => low(cleanCaption).includes(low(String(p).split('|')[0])))) cleanCaption = '';
     return {
       ...s,
       kind: resolvedKind,

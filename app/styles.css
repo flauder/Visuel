@@ -1378,3 +1378,11 @@ html[data-ui="dark"] .cmdk-scope-btn[aria-pressed="true"]{background:var(--accen
 @media(max-width:480px){.top-actions{gap:4px;min-width:0}.top-actions .chip-btn{padding-left:7px;padding-right:7px}}
 /* Coach sur mobile : slide réduite pour que « Démarrer la répétition » reste visible sans défiler (U-13) */
 @media(max-width:880px){.coach-stage .stage-canvas{height:min(40vh,calc(100vw * 1.25));padding:8px 12px 0}.coach-stage .slide-nav{padding:2px 0 8px}}
+/* Mobile : message du Studio en pleine largeur sous la navigation, en entier ; toast au-dessus de la barre d'onglets (B3) */
+@media(max-width:880px){
+  #stage3-status,#stage3-status:not(.err){flex:1 1 100%;order:20;width:auto;max-width:100%;-webkit-line-clamp:unset;display:block}
+  .studio-toast{white-space:normal;transform:none;position:fixed;left:12px;right:12px;bottom:calc(var(--nav-h,64px) + 10px);max-width:none;width:auto;margin:0;z-index:40}
+  .studio-toast .st-msg{white-space:normal;overflow:visible}
+}
+/* Tactile : menu « … » discret sur la miniature (pastille sombre semi-transparente, pas un carré blanc) — B8 */
+@media (hover:none){.thumb .thumb-more{background:rgba(20,18,15,.72);color:#ece8e1;border-color:transparent;width:22px;height:22px;top:4px;right:4px}}

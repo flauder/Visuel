@@ -37,3 +37,9 @@ test('une seule phrase à virgules (audit U-01) : une idée par proposition, cou
   assert.equal(lev.pillars.length, 3);
   assert.ok(sb.tips.some(t => /repris tels quels/.test(t)));
 });
+
+test('abréviations : « M. Dupont » reste dans la même idée', () => {
+  const lines = parseBrief('Rappeler plus vite. Le client compare trois concessions, un script court aide. Mais M. Dupont doute du projet car le budget est serré.').contentLines;
+  assert.ok(lines.some(l => l.includes('M. Dupont')), lines.join(' / '));
+  assert.ok(!lines.some(l => /M\.$/.test(l)));
+});

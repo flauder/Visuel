@@ -643,7 +643,7 @@ function drawGlyphVisual(ctx, box, spec, T, opts, mode) {
   ctx.textAlign = 'left';
   ctx.lineWidth = Math.max(1, size / 170);
   ctx.strokeStyle = rgba(ink, 0.78);
-  ctx.strokeText(word, x0, baseY);
+  if (typeof ctx.strokeText === 'function') ctx.strokeText(word, x0, baseY);
   const first = word.charAt(0);
   ctx.fillStyle = rgba(accent, 0.9);
   ctx.fillText(first, x0, baseY);
@@ -673,6 +673,7 @@ export function drawGenerativeVisual(ctx, box, spec = {}, T = {}, opts = {}) {
   const mode = opts.mode === 'emblem' ? 'emblem' : 'panel';
   if (spec.family === 'real') return drawPlanVisual(ctx, box, spec, T, opts, mode);
   if (spec.family === 'typo') return drawGlyphVisual(ctx, box, spec, T, opts, mode);
+  if (spec.look === 'word' && spec.word && mode === 'panel') return drawGlyphVisual(ctx, box, { ...spec, icon: '' }, T, opts, mode);
   const P = genPalette(T, mode);
   const F = opts.focus || box;
   const r = rng(spec.seed || 1);

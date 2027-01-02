@@ -26,7 +26,7 @@ import { analyzeDeck } from './engine/narrative.js';
 import { preloadMetaphors, generateConceptsForDeck, buildThreeDirections } from './engine/creative.js';
 import { getUniverse, familyToKind, computeSlideLayout, resolvePalette } from './engine/layout.js';
 import { selectBestImage, isImageStale, computeAspectRatioForBox } from './engine/visual.js';
-import { planGenerativeVisuals, bankThreshold, fallbackStrategy } from './engine/genvisual.js';
+import { planGenerativeVisuals, bankThreshold, fallbackStrategy, lockGenerative } from './engine/genvisual.js';
 import { imageVerdict, buildStyleBible, buildSlideImagePrompt, buildCompactPrompt, applyRefinement, planProviders, generateCustomImage, PROVIDER_LABELS } from './engine/imagegen.js';
 import { getOpenAIKey, setOpenAIKey, generateImageWithOpenAI } from './openai.js';
 import { buildLinkedInPost, validateGeminiPost } from './engine/post.js';
@@ -1828,7 +1828,7 @@ function loadDemo() {
     { kind: 'pillars', title: 'Qu’y a-t-il\nsous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'], visualMetaphor: 'Quatre piliers numérotés', imagePrompt: '' },
     { kind: 'cycle', title: 'Il agit, vérifie\net s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.', visualMetaphor: 'Cycle Planifier → Agir → Vérifier → Corriger', imagePrompt: '' },
     { kind: 'pillars', title: 'Ce qui change\npour vous.', caption: 'Il exécute, vous gardez la main.', pillars: ['Vitesse | Il enchaîne les tâches sans attendre', 'Contrôle | Vous validez avant tout envoi', 'Limites | Il vous demande quand il bloque'], visualMetaphor: 'Trois changements concrets', imagePrompt: '' },
-    { kind: 'dial', title: 'De 45 min\nà 15 min.', caption: '30 minutes gagnées chaque jour sur vos e-mails (exemple à remplacer par vos chiffres).', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', dataSource: 'user', visualMetaphor: 'Le gain de temps sur un cadran', imagePrompt: '' },
+    { kind: 'dial', title: 'De 45 min\nà 15 min.', caption: '30 minutes gagnées chaque jour sur vos e-mails (exemple à remplacer par vos chiffres).', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent et relecture', dataSource: 'example', visualMetaphor: 'Le gain de temps sur un cadran', imagePrompt: '' },
     { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.', visualMetaphor: 'Une feuille posée sur un bureau sombre.', imagePrompt: 'Editorial still life of a single blank sheet on a dark walnut desk beside a fountain pen, warm low light, warm black and champagne palette, no text, no blue' }
   ], { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone });
   const demoCtx = { theme: state.theme, audience: effectiveAudience(), objective: state.objective, tone: state.tone };
@@ -2218,6 +2218,12 @@ function cloneSlideFor(slide, dir) {
   return c;
 }
 function syncTextToDirections(index, patch, previousTitle = null) {
+  // Correction de texte sur une slide sans photo : son visuel dessiné reste celui que l'utilisateur voyait (B2 / U-06)
+  const live = state.slides[index];
+  if (live && !live.image && !live.genLock && (typeof patch?.title === 'string' || typeof patch?.caption === 'string')) {
+    const before = { ...live, ...(previousTitle != null ? { title: previousTitle } : {}) };
+    try { live.genLock = lockGenerative(genPlanFor(state.slides.map((x, i) => (i === index ? before : x))), before, index); } catch { /* visuel recalculé normalement */ }
+  }
   // Titre de couverture corrigé : le sujet du projet (nom, fichier PDF, pied de couverture) suit,
   // tant qu'il n'avait pas été personnalisé (il reprenait l'ancien titre) — U-06
   if (index === 0 && typeof patch?.title === 'string' && patch.title.trim()) {

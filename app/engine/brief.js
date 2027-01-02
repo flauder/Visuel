@@ -258,7 +258,11 @@ export function parseBrief(text) {
   if (!rawPages.length && contentLines.length && contentLines.length <= 2 && contentLines.some(l => l.length > 110 || (l.length > 60 && /[.!?…]\s+\S/.test(l)))) {
     const split = [];
     for (const l of contentLines) {
-      const parts = l.length > 60 ? l.split(/(?<=[.!?…])\s+(?=[«"“]?[A-ZÀ-ÖØ-Þ0-9])/u) : [l];
+      // Abréviations protégées (« M. Dupont », « p. ex. », « Dr. ») : jamais de coupure après elles
+      const ABBR = /(?:^|\s)(?:M|Mme|Mlle|MM|Dr|Pr|Me|St|Ste|cf|env|etc|ex|p|n°|vol|art|fig|av|apr|J\.-C)\.$/u;
+      const raw = l.length > 60 ? l.split(/(?<=[.!?…])\s+(?=[«"“]?[A-ZÀ-ÖØ-Þ0-9])/u) : [l];
+      const parts = [];
+      for (const r of raw) { if (parts.length && ABBR.test(parts[parts.length - 1])) parts[parts.length - 1] += ` ${r}`; else parts.push(r); }
       for (const part of parts) {
         const t = part.trim();
         if (!t) continue;
@@ -269,7 +273,7 @@ export function parseBrief(text) {
     // Phrase très longue (une seule phrase à virgules) : une idée par proposition, d'après les connecteurs
     // (« alors que », « donc », « grâce à », « avec pour objectif »…) ; aucun mot ajouté hors étiquettes de rôle.
     const CONNECT = /,?\s+(alors que|tandis que|donc|grâce à|grâce aux|afin de|avec pour objectif|avec l'objectif|avec l’objectif|pour que|mais|car)\s+/i;
-    const LABEL = { 'grâce à': 'Les leviers : ', 'grâce aux': 'Les leviers : ', 'afin de': 'Objectif : ', 'avec pour objectif': 'Objectif : ', "avec l'objectif": 'Objectif : ', 'avec l’objectif': 'Objectif : ', 'pour que': 'Objectif : ' };
+    const LABEL = { 'grâce à': 'Les leviers : ', 'grâce aux': 'Les leviers : ' };
     const cap = t => t.charAt(0).toLocaleUpperCase('fr-FR') + t.slice(1);
     const clauses = [];
     for (const item of split) {
@@ -282,7 +286,6 @@ export function parseBrief(text) {
         clauses.push(label + cap(rest.slice(0, m.index).replace(/^[,;\s]+/, '')));
         label = LABEL[m[1].toLowerCase()] || '';
         rest = rest.slice(m.index + m[0].length);
-        if (label === 'Objectif : ' && !/^(de |d’|d')/i.test(rest) && m[1].toLowerCase() !== 'avec pour objectif') label = 'Objectif : ';
       }
     }
     const finalLines = clauses.map(t => t.replace(/\s*[.;,]\s*$/, t.endsWith('?') ? '?' : '.').replace(/\.\.$/, '.'));

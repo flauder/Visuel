@@ -36,7 +36,7 @@ const DEMO_SPECS = [
       { kind: 'pillars', title: 'Qu’y a-t-il sous le capot ?', caption: '', pillars: ['Le modèle | Il décide quoi faire', 'L’objectif | La mission confiée', 'Le contexte | Vos données utiles', 'Les outils | Vos logiciels, vos règles'] },
       { kind: 'cycle', title: 'Il agit, vérifie et s’adapte.', caption: 'S’il reste bloqué, il doit vous demander de l’aide.' },
       { kind: 'pillars', title: 'Ce qui change pour vous.', caption: 'Il exécute, vous gardez la main.', pillars: ['Vitesse | Il enchaîne les tâches sans attendre', 'Contrôle | Vous validez avant tout envoi', 'Limites | Il vous demande quand il bloque'] },
-      { kind: 'dial', title: 'De 45 min à 15 min.', caption: '30 minutes gagnées chaque jour sur vos e-mails (exemple à remplacer par vos chiffres).', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent', dataSource: 'user' },
+      { kind: 'dial', title: 'De 45 min à 15 min.', caption: '30 minutes gagnées chaque jour sur vos e-mails (exemple à remplacer par vos chiffres).', leftCol: '45 min | Sans agent', rightCol: '15 min | Avec agent', dataSource: 'example' },
       { kind: 'closing', title: 'À vous de jouer.', caption: 'Répondez en commentaire.' }
     ]
   },
@@ -57,7 +57,7 @@ const DEMO_SPECS = [
       caption: 'Exemple : temps de traitement des e-mails sans puis avec un agent IA (à remplacer par vos chiffres).',
       leftCol: '45 min | Sans agent',
       rightCol: '15 min | Avec agent',
-      dataSource: 'user'
+      dataSource: 'example'
     }]
   }
 ];
