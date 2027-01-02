@@ -1928,6 +1928,13 @@ $('btn-source-toggle')?.addEventListener('click', async () => {
 });
 updateSourceToggle();
 
+/* Deux onglets sur le même projet (T-02) : l'autre onglet a enregistré ; on prévient au lieu d'écraser en silence */
+window.addEventListener('storage', e => {
+  if (e.key !== 'studio.pwa.v5.state' || e.newValue == null) return;
+  const msg = 'Ce projet vient d’être modifié dans un autre onglet ou dans l’application installée. Rechargez cette page avant de continuer, sinon l’une des deux versions sera perdue.';
+  setStatus(state.step === 3 ? 'stage3-status' : 'stage1-status', msg, 'err');
+});
+
 /* Bandeau discret « sans clé » : propose Pexels (gratuit) ou Gemini pour des photos réelles. Jamais bloquant. */
 function updateNoKeyBanner() {
   const el = $('nokey-banner');
