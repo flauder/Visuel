@@ -280,11 +280,14 @@ function renderMissingBox(s) {
   }
   if (!s.image && !NON_IMAGE_KINDS.includes(s.kind)) {
     missing.push({ act: 'add-photo', label: '+ Choisir une photo' });
-    missing.push({ act: 'to-radar', label: '+ Mettre un radar' });
-    missing.push({ act: 'to-bar', label: '+ Mettre un graphique' });
+    // Couverture : pas de radar ni de graphique proposés (U-15)
+    if (s.kind !== 'cover') {
+      missing.push({ act: 'to-radar', label: '+ Mettre un radar' });
+      missing.push({ act: 'to-bar', label: '+ Mettre un graphique' });
+    }
   }
   if (!(s.caption || '').trim()) {
-    missing.push({ act: 'add-caption', label: '+ Ajouter une conclusion' });
+    missing.push({ act: 'add-caption', label: s.kind === 'cover' ? '+ Ajouter un sous-titre' : '+ Ajouter une conclusion' });
   }
   if (!s.kpiPending && !(s.leftCol || '').trim() && !(s.rightCol || '').trim() && !['closing', 'infographic', 'quote', 'pillars', 'typo'].includes(s.kind)) {
     missing.push({ act: 'add-kpis', label: '+ Ajouter 2 chiffres clés' });
@@ -707,6 +710,8 @@ function resetCoachForSlide() {
     : 'Appuyez sur « Démarrer la répétition » et présentez cette page.');
 }
 
+// Dernière erreur de micro de la répétition en cours (accès refusé, pas de micro)
+let coachMicError = '';
 const coachDictation = createDictation({
   continuous: true,
   onState: listening => {
@@ -719,10 +724,19 @@ const coachDictation = createDictation({
       if (coachSession?.active && !coachFinishing) {
         commitCurrentCoachSlide();
         coachSession.active = false;
-        lastInterruptedCoachSession = coachSession;
         coachStart = 0;
         coachVoice?.stop().catch(() => {});
-        setStatus('coach-status', 'Écoute interrompue par le navigateur : vos mesures sont conservées. Cliquez sur « Voir le compte rendu ».', '');
+        // Micro refusé ou absent (arrêt immédiat, rien d'entendu) : pas de compte rendu vide présenté comme une répétition (U-09)
+        const heard = coachSession.slides.some(x => (x.transcripts || []).some(t => String(t).trim()));
+        if (coachMicError || (!heard && Date.now() - (coachSession.startedAt || 0) < 3000)) {
+          coachSession = null;
+          lastInterruptedCoachSession = null;
+          setStatus('coach-status', coachMicError || 'Micro non disponible : autorisez-le avec l’icône à gauche de l’adresse dans Chrome, puis relancez la répétition.', 'err');
+        } else {
+          lastInterruptedCoachSession = coachSession;
+          setStatus('coach-status', 'Écoute interrompue par le navigateur : vos mesures sont conservées. Cliquez sur « Voir le compte rendu ».', '');
+        }
+        coachMicError = '';
       }
       updateCoachNavButtons(); updateOpenReportButton(); updateCoachMetrics();
     } else {
@@ -752,7 +766,7 @@ const coachDictation = createDictation({
     }
     updateCoachMetrics();
   },
-  onError: msg => setStatus('coach-status', msg, 'err')
+  onError: msg => { if (/micro/i.test(msg) && /refus|autoris/i.test(msg)) coachMicError = msg; setStatus('coach-status', msg, 'err'); }
 });
 
 function updateCoachMetrics() {
@@ -1080,6 +1094,12 @@ function syncSlideEditors(s) {
     $('edit-list').value = items.join('\n');
   }
   $('cols-wrap')?.classList.toggle('hidden', !kindUsesCols(kind));
+  // Libellés selon la forme (I-04) : la couverture a un sous-titre et deux colonnes, pas une « conclusion » ni des « chiffres »
+  const lab = (id, t) => { const el = document.querySelector(`label[for="${id}"]`); if (el && el.textContent !== t) el.textContent = t; };
+  const DATA = ['metrics', 'dial', 'dots', 'units', 'split'];
+  lab('edit-caption', kind === 'cover' ? 'Sous-titre' : kind === 'closing' ? 'Appel à l’action' : 'Texte sous le titre');
+  lab('edit-left', DATA.includes(kind) ? (kind === 'dial' ? 'Durée de départ · libellé' : 'Chiffre 1 · libellé') : 'Colonne gauche');
+  lab('edit-right', DATA.includes(kind) ? (kind === 'dial' ? 'Durée d’arrivée · libellé' : 'Chiffre 2 · libellé') : 'Colonne droite');
   $('quote-data-wrap')?.classList.toggle('hidden', !isQuote);
   if (isQuote && $('edit-quote')) {
     $('edit-quote').value = s.quote || '';
@@ -2191,6 +2211,17 @@ function cloneSlideFor(slide, dir) {
   return c;
 }
 function syncTextToDirections(index, patch, previousTitle = null) {
+  // Titre de couverture corrigé : le sujet du projet (nom, fichier PDF, pied de couverture) suit,
+  // tant qu'il n'avait pas été personnalisé (il reprenait l'ancien titre) — U-06
+  if (index === 0 && typeof patch?.title === 'string' && patch.title.trim()) {
+    const norm = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').replace(/[.!?…]+$/, '').trim();
+    const prev = norm(previousTitle ?? '');
+    const th = norm(state.theme);
+    if (!th || (prev && (th === prev || prev.startsWith(th) || th.startsWith(prev)))) {
+      state.theme = patch.title.replace(/\s*\n\s*/g, ' ').trim().slice(0, 120);
+      if ($('studio-project-title')) $('studio-project-title').textContent = state.theme;
+    }
+  }
   syncDirectionSlides();
   syncTextAcross(state.directions, state.activeDirection, index, patch, { activeLen: state.slides.length, previousTitle });
 }
