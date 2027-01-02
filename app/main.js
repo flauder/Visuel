@@ -3591,6 +3591,8 @@ async function undoLast() {
   const snap = undoHistory.undo(captureNow(''));
   updateUndoButton();
   if (!snap) { editFeedback('Rien à annuler.'); return; }
+  // Le message « … Annuler » de l'action annulée n'a plus lieu d'être (U-08)
+  $('studio-toast')?.classList.add('hidden');
   await applyHistorySnap(snap, 'Annulé');
 }
 async function redoLast() {
@@ -4738,6 +4740,7 @@ async function railApply(op) {
 
 // ---- Initialisation : édition directe, rail, présentation
 directEdit = initDirectEdit({
+  undo: () => undoLast(),
   state,
   canvas: $('slide-canvas'),
   frame: $('studio-frame'),
