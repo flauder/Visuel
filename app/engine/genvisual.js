@@ -139,7 +139,8 @@ export function planEntryFor(plan, slide, index) {
   const lk = slide?.genLock;
   if (lk && lk.motif && (lk.family || 'metaphor') === familyFor(slide)) {
     const base = pickGenerativeVisual(slide, index);
-    return { ...base, icon: lk.icon ?? base.icon, motif: lk.motif, word: lk.word ?? base.word, seed: Number.isFinite(lk.seed) ? lk.seed : base.seed };
+    // Le mot affiché en grand suit toujours le texte actuel (jamais un mot qui n'y figure plus) — B10
+    return { ...base, icon: lk.icon ?? base.icon, motif: lk.motif, seed: Number.isFinite(lk.seed) ? lk.seed : base.seed };
   }
   const e = Array.isArray(plan) ? plan[index] : null;
   // Le plan d'une autre direction ne sert jamais : même texte, mais autre famille de visuel

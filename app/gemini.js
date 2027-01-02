@@ -954,7 +954,8 @@ export function generateLocalStoryboard({ idea, audience = 'Dirigeants', objecti
     const flatPoints = points.flat().filter(Boolean);
     const want = target - 2;
     let have = rawSlides.length - 1;
-    if (have < want && flatPoints.length >= 2) {
+    // Sommaire seulement s'il annonce au moins 4 idées (avec 2 ou 3, il répète mot pour mot les pages suivantes — B11)
+    if (have < want && flatPoints.length >= 4) {
       rawSlides.splice(1, 0, { kind: 'pillars', title: 'Au programme', caption: '', pillars: flatPoints.slice(0, 6).map(headOf), visualMetaphor: '', imagePrompt: '', image: '' });
       have++;
     }
